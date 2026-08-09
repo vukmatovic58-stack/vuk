@@ -1,5 +1,5 @@
 -- JARVIS Base Framework Installer (Roblox Studio Plugin)
--- [[ VERSION: 1.0.0 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Initial release. One-click scaffold of the secure, modular JARVIS base framework into the open place. ]]
+-- [[ VERSION: 1.1.0 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Synced with protocol Amendment Set 1: SecurityService kick escalation (flag table -> mute -> kick), GameConfig.OffenderMaxKicks. ]]
 -- [STATUS: CODE VERIFIED] — static syntax/logic review only. Studio plugin execution requires
 -- [STATUS: REQUIRES STUDIO TESTING] (drop into the Plugins folder, restart Studio, click the button).
 --
@@ -37,7 +37,7 @@ local SOURCES = {
 
 	-- ======================= ReplicatedStorage/Config =======================
 	{ Path = { "ReplicatedStorage", "Config", "GameConfig" }, Kind = "ModuleScript", Source = [=[
--- [[ VERSION: 1.0.0 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Initial centralized configuration. ]]
+-- [[ VERSION: 1.1.0 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Added OffenderMaxKicks (sustained rate-limit abuse -> kick), protocol 4.3 escalation. ]]
 -- [STATUS: CODE VERIFIED] — static review; runtime behavior requires Studio testing.
 
 -- Centralized configuration per protocol Sections 8 & 9: no magic numbers in gameplay scripts.
@@ -58,6 +58,7 @@ local GameConfig = {
 		DefaultBurst = 2,           -- token burst allowance (protocol 4.3)
 		OffenderThreshold = 20,     -- consecutive rejections before a temporary mute
 		OffenderMuteSeconds = 30,
+		OffenderMaxKicks = 3,       -- mutes survived before a soft kick (protocol 4.3 escalation)
 		MaxActionArgs = 4,          -- reject oversized remote payloads (protocol 5.7)
 	},
 
@@ -273,11 +274,12 @@ return BaseService
 ]=] },
 
 	{ Path = { "ServerScriptService", "Services", "SecurityService" }, Kind = "ModuleScript", Source = [=[
--- [[ VERSION: 1.0.0 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Initial server security service: token buckets, arg validation, contextual checks. ]]
+-- [[ VERSION: 1.1.0 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Sustained rate-limit abuse now escalates mute -> kick (protocol 4.3, Amendment Set 1). ]]
 -- [STATUS: CODE VERIFIED] — static review; runtime behavior requires Studio testing.
 
 -- Server-only: token-bucket rate limiting, argument validation, contextual world-state checks
 -- (protocol Sections 4.3, 5). Zero client trust.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
@@ -332,17 +334,27 @@ function SecurityService:RateLimit(player, remoteName, rate, burst)
 		return true
 	end
 
-	-- Record violation; escalate to a temporary mute after the threshold.
+	-- Record violation; escalate per protocol 4.3: flag table (offenders) -> mute -> soft kick.
+	-- In-memory table per server; for cross-server flagging, mirror this table to MemoryStoreService.
 	if not offender then
-		offender = { Count = 0, MutedUntil = 0 }
+		offender = { Count = 0, MutedUntil = 0, Mutes = 0 }
 		offenders[userId] = offender
 	end
 	offender.Count = offender.Count + 1
 	if offender.Count >= Config.Security.OffenderThreshold then
-		offender.MutedUntil = now + Config.Security.OffenderMuteSeconds
 		offender.Count = 0
+		offender.Mutes = offender.Mutes + 1
+		offender.MutedUntil = now + Config.Security.OffenderMuteSeconds
 		warn(string.format("[SecurityService] Player %s muted for %d s (rate-limit abuse on %s).",
 			player.Name, Config.Security.OffenderMuteSeconds, tostring(remoteName)))
+		if offender.Mutes >= Config.Security.OffenderMaxKicks then
+			offender.Mutes = 0
+			offenders[userId] = nil
+			warn(string.format("[SecurityService] Kicking %s for sustained rate-limit abuse.", player.Name))
+			pcall(function()
+				player:Kick("Kicked for sustained rate-limit abuse.")
+			end)
+		end
 	end
 	return false
 end
@@ -1317,7 +1329,7 @@ local function buildUI(log, overwrite)
 end
 
 local function install()
-	logLine("JARVIS Base Framework Installer v1.0.0")
+	logLine("JARVIS Base Framework Installer v1.1.0")
 	logLine("Target place: " .. tostring(game.PlaceId))
 
 	local overwrite = plugin:GetSetting("JarvisOverwrite") == true
@@ -1368,7 +1380,7 @@ local function install()
 		table.insert(created, ui)
 	end
 
-	plugin:SetSetting("JarvisInstalledVersion", "1.0.0")
+	plugin:SetSetting("JarvisInstalledVersion", "1.1.0")
 
 	if #created > 0 then
 		Selection:Set(created)

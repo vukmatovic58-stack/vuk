@@ -1,6 +1,6 @@
 # JARVIS Base Framework Installer — Roblox Studio Plugin
 
-<!-- [[ VERSION: 1.0.0 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Initial release. One-click scaffold of the JARVIS base framework into any open place. ]] -->
+<!-- [[ VERSION: 1.1.0 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Documented rate-limit escalation (mute -> kick) per protocol Amendment Set 1. ]] -->
 
 [STATUS: CODE VERIFIED] — syntax and logic statically verified (luaparse, Luau-safe subset). Plugin execution, instance creation, and runtime behavior are [STATUS: REQUIRES STUDIO TESTING] — test in Studio before shipping.
 
@@ -72,7 +72,7 @@ StarterGui → UI → Main       responsive HUD shell: top bar, currency label, 
 
 - [ ] Normal: claim reward, watch toast + balance update
 - [ ] Invalid: fire `GameAction` with a non-string / wrong action name (F9 console or a temp script) → silently dropped
-- [ ] Spam: fire `GameAction` as fast as possible → rate-limited, no reward spam
+- [ ] Spam: fire `GameAction` as fast as possible → rate-limited, no reward spam; sustained abuse escalates: flag table → temporary mute → soft kick (protocol §4.3)
 - [ ] Multiplayer: 2+ clients claim simultaneously → both get their own cooldown/balance
 - [ ] Disconnect: leave mid-save → autosave/BindToClose persists, no data loss
 - [ ] Respawn: character dies/respawns → HUD persists (`ResetOnSpawn = false`)

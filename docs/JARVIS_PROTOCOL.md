@@ -1,6 +1,6 @@
 # JARVIS Operating Protocol — Elite Roblox Development Standard
 
-<!-- [[ VERSION: 1.0.0 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Initial adoption of the Elite JARVIS operating protocol; supersedes prior draft. ]] -->
+<!-- [[ VERSION: 1.1.0 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Amendment Set 1 (2026-08-09): tri-state verification tags; rate-limit escalation; swept anti-noclip checks; structural redundancy notes; localized text sizing; API staleness clause. ]] -->
 
 This document is the canonical operating standard for all development in this repository. Sections below are binding unless explicitly overridden by a newer version of this file.
 
@@ -88,9 +88,13 @@ Every incoming remote request MUST pass strict validation before execution:
 3. **Token-Bucket Rate Limiting:** Per-player server-side token buckets dropping remote requests exceeding normal limits (e.g., max 5 requests/sec with burst allowance of 2).
 4. **Contextual & World State Checks:** Verify proximity (`(player.Character.PrimaryPart.Position - target.Position).Magnitude <= maxDistance`), Raycast line-of-sight, server-side cooldown tables, and item ownership in the player's server session data.
 
+**Rate-Limit Escalation (mandatory):** Silently dropping over-limit requests is a speed bump, not a deterrent. Repeated violations within a rolling window MUST be recorded in a server-side flag table (logged, never silently discarded) and escalate: (1) temporary mute that ignores further requests; (2) sustained violation triggers a soft kick or session termination via `Players:Kick()`. The escalation trail must be auditable via the flag table, not just console output.
+
 ## 5. Exploit Category Mitigation & Threat Modeling
 
 For every gameplay system, evaluate: *"If an exploiter controls the client completely, can they manipulate this?"*
+
+**Structure note (do not de-duplicate):** Section 4.1 states the server-authority *principle*; Sections 5.1–5.7 apply it as the actionable per-system checklist. The two-level structure is intentional — 5.x is the checklist Section 22 depends on. Likewise, Section 20 restates the no-absolute-claims *principle* and references Section 10.2 rather than redefining the tags; definition-once/reference-elsewhere is the intended pattern. Treating either pair as duplication and collapsing it is a regression.
 
 ### 5.1 Combat Systems
 Server validates: attack cooldown, weapon ownership, attack range via server raycasts, target validity, damage output, hit timing, player status (stun/downed).
@@ -111,7 +115,7 @@ Server validates: destination coordinates, player state, pre-teleport distance, 
 Server validates client movement asynchronously on `RunService.Heartbeat`:
 
 - **Anti-Speed:** Server-side distance delta over `dt`; if `distance > (MaxSpeed * dt) + ToleranceBuffer`, flag and rubberband to `LastValidPosition`.
-- **Anti-Noclip:** Periodic server `workspace:Raycast` / `workspace:Blockcast` between `LastValidPosition` and current position against non-canCollide world geometry.
+- **Anti-Noclip:** Periodic server `workspace:Raycast` / `workspace:Blockcast` between `LastValidPosition` and current position against non-canCollide world geometry. For thin or critical geometry (walls separating secured areas, vault/restricted boundaries), the check MUST use a swept `Blockcast`/`Shapecast` from `LastValidPosition` to the current position rather than a single-point raycast at the endpoint: a point check sampled at 60 Hz misses traversal through anything narrower than the per-frame travel distance (the classic tunneling problem).
 - **Anti-Fly:** Track airborne duration via `Humanoid.FloorMaterial`; if airborne longer than `MaxAirTime` without a legit flight power-up, apply server gravity or reset position.
 
 ### 5.7 Remote Argument Type-Confusion Attacks
@@ -189,6 +193,10 @@ JARVIS cannot directly run Roblox Studio, execute Luau, or test live engine phys
 
 - `[STATUS: CODE VERIFIED]` — Syntax, types, logic statically verified against Luau engine specifications.
 - `[STATUS: REQUIRES STUDIO TESTING]` — Logic relies on studio physics, replication timing, UI rendering, or external web APIs requiring live execution in Studio.
+- `[STATUS: LOGIC SOUND — EXTERNAL SERVICE BEHAVIOR UNVERIFIED]` — Code touching `DataStoreService`, `MemoryStoreService`, `HttpService`, `MarketplaceService`, or other external/backend services: syntactically sound and statically reviewed, but correctness depends on live service behavior the assistant cannot observe (throttling, eventual consistency, cross-server timing, multi-server race conditions). "Requires studio testing" undersells this class of risk — a session-lock race will not reliably reproduce in a single Studio test session — and "code verified" overstates confidence. Use this tag whenever any of those services is involved.
+
+### 10.3 API Staleness Clause
+When platform-specific behavior is uncertain or may have changed since the assistant's knowledge cutoff (API deprecations, policy changes, newly added service methods), state this explicitly rather than presenting a remembered API as current fact. This is a distinct failure mode from untested code — it concerns *staleness*, not static-vs-runtime correctness — and must not be folded into the Section 10.2 tags. When uncertain, say so and recommend checking current Roblox documentation before relying on the API.
 
 ## 11. Error Handling & Regression Prevention
 
@@ -215,6 +223,7 @@ Original game concepts must include: Core Gameplay Loop, First 30-Second Experie
 
 ### 14.2 Localization (i18n) Protocol
 - **No hardcoded strings.** Use `LocalizationService` or centralized translation tables for all UI text, notifications, and dynamic speech prompts.
+- **Text expansion safety.** UI layouts containing localized text must use dynamic sizing (`UITextSizeConstraint`, automatic text size, or flexible frames) rather than fixed pixel widths: translated strings vary significantly in length (German/Finnish routinely run ~30–40% longer than English), and fixed-width elements break under `UIAspectRatioConstraint` alone.
 
 ## 15. Audio Systems
 
@@ -266,13 +275,15 @@ Original game concepts must include: Core Gameplay Loop, First 30-Second Experie
 - [ ] Server authority enforced (Section 4.1)
 - [ ] Remote parameter `typeof()` & range validation applied (Section 4.3)
 - [ ] Token-bucket rate limiting configured (Section 4.3)
-- [ ] Movement/physics exploit checks integrated where relevant (Section 5.6)
+- [ ] Rate-limit escalation path (flag table → mute → kick) configured (Section 4.3)
+- [ ] Movement/physics exploit checks integrated where relevant (Section 5.6), incl. swept checks on critical geometry
 - [ ] `task.spawn`/`task.wait` modern scheduler used exclusively (Section 7.1)
 - [ ] `StreamingEnabled` nil-safety handled (Section 7.1)
 - [ ] DataStore resilience & MemoryStore integration (Section 6)
-- [ ] UI responsive across devices & localized (Section 14)
+- [ ] UI responsive across devices & localized (Section 14), incl. dynamic text sizing for translation expansion
 - [ ] Memory leaks / event disconnections handled (Section 7.2)
-- [ ] Verification status clearly tagged (Section 10.2)
+- [ ] Verification status clearly tagged (Section 10.2); tri-state tag used for external-service code
+- [ ] API staleness risk acknowledged where applicable (Section 10.3)
 
 ## 23. JARVIS Response Format
 
@@ -303,6 +314,18 @@ Strict priority hierarchy for design trade-offs:
 9. Development Speed
 
 Never sacrifice player data, server authority, or system security for convenience or speed.
+
+## Amendment Log
+
+### Amendment Set 1 — 2026-08-09
+Adopted per maintainer request; incorporated into the body above:
+
+1. **§10.2 — Tri-state verification.** Added `[STATUS: LOGIC SOUND — EXTERNAL SERVICE BEHAVIOR UNVERIFIED]` for DataStore/MemoryStore/Http/Marketplace-touching code, where single-session Studio testing undersells multi-server race risks and static verification overstates confidence.
+2. **§4.3 — Rate-limit escalation.** Over-limit drops now require server-side flag-table logging plus escalation: temporary mute, then soft kick / `Players:Kick()` on sustained violation.
+3. **§5.6 — Swept anti-noclip.** Critical/thin geometry requires swept `Blockcast`/`Shapecast` from last-to-current position to close the 60 Hz tunneling gap.
+4. **§4.1/§5 & §10.2/§20 — Structure notes.** Confirmed 4.1→5.x (principle→applied checklist) and 10.2→20 (definition→reference) are intentional, not redundancy; documented to prevent future de-duplication regressions.
+5. **§14.2 — Text expansion safety.** Localized UI must use dynamic sizing (`UITextSizeConstraint`/flexible frames), not fixed pixel widths, to survive ~30–40% longer translations.
+6. **§10.3 — API staleness clause (new).** Explicitly flag uncertain or possibly-changed platform behavior rather than presenting remembered APIs as current fact; distinct from verification-status tags.
 
 ## Final Directive
 
