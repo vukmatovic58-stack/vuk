@@ -1,42 +1,52 @@
-# JARVIS Base Framework Installer — Roblox Studio Plugin + No-Plugin Variant
+# JARVIS Roblox Studio Tools — Installer Plugin, Live Demo Plugin, No-Plugin Variant
 
-<!-- [[ VERSION: 1.1.1 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Added the plugin-free scaffold script (Plan B) for Store-version Studio that hides the Plugins folder. ]] -->
+<!-- [[ VERSION: 1.2.0 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Added JARVIS_Live_Demo.lua (dock window: file browser, live typewriter viewer, one-click install, console). Documented the official install method: Plugins menu -> Save as Local Plugin. ]] -->
 
 [STATUS: CODE VERIFIED] — syntax and logic statically verified (luaparse, Luau-safe subset). Plugin execution, instance creation, and runtime behavior are [STATUS: REQUIRES STUDIO TESTING] — test in Studio before shipping.
 
 ---
 
-## What this is
+## What's in this folder
 
-A single-file **Roblox Studio plugin** that, with one click, scaffolds the complete secure, modular JARVIS base framework into the place you have open in Studio. No copy-pasting hundreds of lines — the plugin writes every script for you, and it never touches anything that already exists (safe mode is the default).
+| File | What it is |
+|---|---|
+| `JARVIS_Framework_Installer.lua` | One-click toolbar plugin: scaffolds the full base framework into the open place (safe mode). |
+| `JARVIS_Live_Demo.lua` | **NEW** — dock-window plugin: browse every framework file, watch JARVIS "type" the code live (typewriter demo), one-click Install + console log. |
+| `JARVIS_Scaffold_Script.lua` | No-plugin fallback: paste into a plain Script in your game, run once, delete. Same result, no plugin system. |
 
-## Install
+## ✅ Official install (works on EVERY Studio version — including Microsoft Store builds)
 
-1. Copy `JARVIS_Framework_Installer.lua` into your Studio Plugins folder:
-   - **Windows:** `%LOCALAPPDATA%\Roblox\Plugins\` (create the folder if missing)
-   - **macOS:** `~/Library/Application Support/Roblox/Plugins/` (create the folder if missing)
-2. Fully restart Roblox Studio.
-3. Open your place.
-4. In the **Plugins** tab you'll see the **JARVIS** toolbar with two buttons:
-   - **Install Base Framework** — scaffolds everything (safe mode: skips anything that already exists)
-   - **Overwrite: OFF** — toggle to replace existing framework scripts on the next install (OFF by default; toggle to ON only when you deliberately want to re-scaffold)
+This is the method Roblox documents in the official creator docs [1](https://create.roblox.com/docs/studio/plugins), and it bypasses all plugin-folder problems — Studio writes the plugin into its own correct local storage:
 
-A dock console on the right side of Studio logs every action (CREATED / SKIP / WARN). Created items are selected in the Explorer so you can review them.
+1. In Studio, open your place → **Explorer**: right-click **ServerStorage → Insert Object → Script**.
+2. Open that Script → **Ctrl+A** → paste the ENTIRE contents of the plugin file → **Ctrl+S**.
+3. **Select the Script in the Explorer** (single click so it's highlighted).
+4. Top **menu bar → Plugins → "Save as Local Plugin"** → click **Save**.
+5. **Delete the original Script** from ServerStorage (right-click → Delete) — the docs explicitly warn to do this.
+6. The plugin now loads from Studio's own local plugin storage and appears in the **Plugins tab** ribbon (JARVIS section) immediately.
 
-> Manual alternative: open a Plugin script in Studio (Plugins tab → Plugins → Create new plugin), paste the whole file, save. Same result.
+> This works even when the Plugins folder is hidden (Microsoft Store build) because Studio handles the path itself. If you don't see "Save as Local Plugin" in the Plugins menu, make sure the Script is **selected in the Explorer** first.
 
-## Plan B — No plugin required (use this if the Plugins tab/folder is hidden — e.g. Microsoft Store Studio)
+## Alternative install — the Plugins folder
 
-The plugin system is only a delivery mechanism. The same framework payload ships in
-`JARVIS_Scaffold_Script.lua` — a plain Script you run once inside your game, then delete:
+1. Copy the `.lua` file to `%LOCALAPPDATA%\Roblox\Plugins` (Windows) or `~/Library/Application Support/Roblox/Plugins` (macOS) — create the folder if missing.
+2. Fully restart Studio (check Task Manager for a lingering Roblox Studio process).
+3. Plugins tab → JARVIS toolbar appears.
 
-1. In Studio, open your place → in the Explorer, right-click **ServerScriptService → Insert Object → Script**.
-2. Double-click the new Script → select all (**Ctrl+A**) → paste the entire contents of `JARVIS_Scaffold_Script.lua` (**Ctrl+A → Ctrl+C** in Notepad, then **Ctrl+V** in Studio) → **Ctrl+S**.
-3. Press **Play** (▶) → watch the **Output** window for `[JARVIS] DONE: ...`.
-4. Press **Stop** (⏹) → right-click the Script you pasted into → **Delete** (it already did its job).
-5. The full framework now exists in your game — same result as the plugin, zero plugin system involved.
+## Plan B — No plugin required (scaffold only)
 
-Safety is identical: it never overwrites existing files (set `OVERWRITE = true` at the top only if you deliberately want to re-scaffold).
+1. Right-click **ServerScriptService → Insert Object → Script**, paste the contents of `JARVIS_Scaffold_Script.lua`, save.
+2. Press **Play** → Output shows `[JARVIS] DONE: ...` → **Stop** → delete the Script.
+3. Framework exists in your game. (The Live Demo *window* is plugin-only — use the official install above for that one.)
+
+## JARVIS Live Demo — what you get
+
+Open it via **Plugins tab → JARVIS → Live Demo**. A dock window opens showing:
+
+- **File browser** (left): all 12 framework files + an overview.
+- **Live typewriter viewer** (center): select a file and watch JARVIS "type" the code into the window, like a live demo. Play/Pause + speed (0.5x–4x).
+- **Install Framework** button: scaffolds everything into your place, with **undo support (Ctrl+Z)** and a **Safe Mode / Overwrite** toggle.
+- **Console** (bottom): live log of every CREATED / SKIP / WARN line.
 
 ## What gets created
 
