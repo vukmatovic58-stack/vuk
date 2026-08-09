@@ -1,6 +1,6 @@
-# JARVIS Base Framework Installer — Roblox Studio Plugin
+# JARVIS Base Framework Installer — Roblox Studio Plugin + No-Plugin Variant
 
-<!-- [[ VERSION: 1.1.0 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Documented rate-limit escalation (mute -> kick) per protocol Amendment Set 1. ]] -->
+<!-- [[ VERSION: 1.1.1 | DATE: 2026-08-09 | AUTHOR: JARVIS | CHANGELOG: Added the plugin-free scaffold script (Plan B) for Store-version Studio that hides the Plugins folder. ]] -->
 
 [STATUS: CODE VERIFIED] — syntax and logic statically verified (luaparse, Luau-safe subset). Plugin execution, instance creation, and runtime behavior are [STATUS: REQUIRES STUDIO TESTING] — test in Studio before shipping.
 
@@ -24,6 +24,19 @@ A single-file **Roblox Studio plugin** that, with one click, scaffolds the compl
 A dock console on the right side of Studio logs every action (CREATED / SKIP / WARN). Created items are selected in the Explorer so you can review them.
 
 > Manual alternative: open a Plugin script in Studio (Plugins tab → Plugins → Create new plugin), paste the whole file, save. Same result.
+
+## Plan B — No plugin required (use this if the Plugins tab/folder is hidden — e.g. Microsoft Store Studio)
+
+The plugin system is only a delivery mechanism. The same framework payload ships in
+`JARVIS_Scaffold_Script.lua` — a plain Script you run once inside your game, then delete:
+
+1. In Studio, open your place → in the Explorer, right-click **ServerScriptService → Insert Object → Script**.
+2. Double-click the new Script → select all (**Ctrl+A**) → paste the entire contents of `JARVIS_Scaffold_Script.lua` (**Ctrl+A → Ctrl+C** in Notepad, then **Ctrl+V** in Studio) → **Ctrl+S**.
+3. Press **Play** (▶) → watch the **Output** window for `[JARVIS] DONE: ...`.
+4. Press **Stop** (⏹) → right-click the Script you pasted into → **Delete** (it already did its job).
+5. The full framework now exists in your game — same result as the plugin, zero plugin system involved.
+
+Safety is identical: it never overwrites existing files (set `OVERWRITE = true` at the top only if you deliberately want to re-scaffold).
 
 ## What gets created
 
