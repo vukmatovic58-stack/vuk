@@ -10,18 +10,42 @@
     body { margin: 0; min-height: 100vh; background: #0b1118; color: #f6efe1; font-family: Georgia, serif; display: grid; place-items: center; }
     main { width: min(100%, 1280px); padding: 24px; }
     h1 { font-size: clamp(1.5rem, 4vw, 2.7rem); margin: 0 0 6px; }
-    p { color: #d7c6a7; margin: 0 0 20px; font-family: system-ui, sans-serif; }
+    p, small { color: #d7c6a7; font-family: system-ui, sans-serif; }
+    p { margin: 0 0 20px; }
     video { width: 100%; display: block; background: #000; box-shadow: 0 20px 60px rgba(0,0,0,.55); }
+    .audio { margin-top: 14px; display: grid; gap: 8px; }
+    audio { width: 100%; }
+    button { width: fit-content; background: #b99855; color: #0b1118; border: 0; border-radius: 6px; padding: 9px 13px; font-weight: 700; cursor: pointer; }
   </style>
 </head>
 <body>
   <main>
     <h1>The Fall of the Roman Republic</h1>
     <p>Caesar Didn’t Kill It Alone · 10-minute documentary</p>
-    <video controls preload="metadata" poster="final/fall_of_the_roman_republic_thumbnail.png">
+    <video id="film" controls playsinline preload="metadata" muted poster="final/fall_of_the_roman_republic_thumbnail.png">
       <source src="final/fall_of_the_roman_republic_1080p.mp4" type="video/mp4">
       Your browser does not support HTML5 video.
     </video>
+    <div class="audio">
+      <small>The narration uses a separate browser-safe MP3 track. Press play on the video, or use this audio control if you need to enable sound manually.</small>
+      <button id="enable">Enable narration audio</button>
+      <audio id="narration" controls preload="metadata">
+        <source src="final/fall_of_the_roman_republic_narration.mp3" type="audio/mpeg">
+      </audio>
+    </div>
   </main>
+  <script>
+    const film = document.getElementById('film');
+    const narration = document.getElementById('narration');
+    const enable = document.getElementById('enable');
+    const sync = () => { if (Math.abs(narration.currentTime - film.currentTime) > 0.35) narration.currentTime = film.currentTime; };
+    film.addEventListener('play', async () => { sync(); try { await narration.play(); } catch (_) {} });
+    film.addEventListener('pause', () => narration.pause());
+    film.addEventListener('seeking', sync);
+    film.addEventListener('ratechange', () => narration.playbackRate = film.playbackRate);
+    narration.addEventListener('play', () => { sync(); if (film.paused) film.play(); });
+    narration.addEventListener('pause', () => { if (!film.paused) film.pause(); });
+    enable.addEventListener('click', async () => { sync(); try { await narration.play(); enable.textContent = 'Narration enabled'; } catch (_) { enable.textContent = 'Use the audio controls below'; } });
+  </script>
 </body>
 </html>
