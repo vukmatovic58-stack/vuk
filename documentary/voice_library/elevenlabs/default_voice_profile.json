@@ -1,0 +1,8 @@
+{
+  "profile_name": "Preferred ElevenLabs narrator",
+  "provider": "ElevenLabs",
+  "provider_voice_id_reference": "UgBBYS2sOqTuMpoF3BR0",
+  "status": "reference_only",
+  "usage_note": "No API credential is stored. Upload authorized ElevenLabs-generated MP3 or WAV narration for each documentary, then the production can sync that audio into the final render.",
+  "default_delivery": "natural, controlled, conversational documentary narration"
+}
