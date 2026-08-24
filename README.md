@@ -35,7 +35,35 @@ capability, so only a plugin (or Open Cloud) can generate script files for you.
 The install is **idempotent** — running it twice will not create a duplicate tree — and it is
 **undoable** via `Ctrl+Z` (the plugin records through `ChangeHistoryService`).
 
+## Slice 1 — plots, placement, economy
+
+A second plugin, [`plugin/IronholdSlice1.plugin.lua`](plugin/IronholdSlice1.plugin.lua), adds the
+first playable slice on top of the scaffold. Install it the same way (paste into a Script →
+**Save as Local Plugin**), then click **Install Slice 1**.
+
+| Button | What it does |
+| --- | --- |
+| **Install Slice 1** | Adds `Grid`, `EconomyService`, `PlotService`, `BuildingService`, `RemoteGate`, `HudController`, `BuildController`, and replaces both bootstrap stubs. |
+| **Remove Slice 1** | Removes the slice 1 scripts. |
+
+It refuses to run if the base scaffold is missing, and it only overwrites scripts that carry the
+`IronholdScaffoldScript` attribute — your own scripts are never touched.
+
+Expected Output after installing and pressing Play:
+
+```
+[Ironhold] ServerBootstrap online | slice 1 | schema v1 | debug=false
+[Ironhold] <YourName> joined: plot assigned, 150 starting coins.
+[Ironhold] ClientBootstrap online | slice 1 | schema v1
+```
+
 ## Current state
 
-Scaffolding only. Gameplay systems are built as vertical slices on top of this skeleton;
-see the roadmap in the design doc.
+- ✅ Scaffold: containers, remotes, config, shared security modules
+- ✅ Slice 1: plots, placement, upgrades, refunds, economy, HUD
+- ⬜ Slice 2: production loop (math-based income)
+- ⬜ Slice 3: siege (waves, enemies, Core HP, combat)
+- ⬜ Slice 4: persistence, session lock, offline earnings
+
+Progression is **not persisted yet** — coins and buildings reset when the server closes. That is
+Slice 4.
