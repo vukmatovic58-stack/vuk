@@ -4,6 +4,7 @@ A base-building **tycoon-defense hybrid** for Roblox. By day you automate a prod
 chain; by night the siege comes and your own walls, turrets and aim hold the line.
 Bank the profit, prestige, rebuild bigger.
 
+- **Game idea / pitch:** [`docs/GAME_IDEA.md`](docs/GAME_IDEA.md)
 - **Design & engineering document:** [`docs/DESIGN.md`](docs/DESIGN.md)
 - **Studio installer plugin:** [`plugin/IronholdBuilder.plugin.lua`](plugin/IronholdBuilder.plugin.lua)
 
