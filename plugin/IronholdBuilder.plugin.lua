@@ -656,6 +656,8 @@ local function installScaffold()
 				local newScript = Instance.new(spec.Class)
 				newScript.Name = leafName
 				newScript.Source = spec.Source
+				-- Marks the script as plugin-owned so later slice installers may replace it.
+				newScript:SetAttribute("IronholdScaffoldScript", true)
 				newScript.Parent = parent
 			end)
 			if ok then

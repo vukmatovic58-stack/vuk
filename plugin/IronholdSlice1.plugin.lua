@@ -1566,8 +1566,8 @@ local TARGETS = {
 	{ Path = "ServerScriptService/Ironhold/Systems/RemoteGate", Class = "ModuleScript", Source = SRC_REMOTE_GATE, Replace = false },
 	{ Path = "StarterPlayerScripts/Ironhold/Controllers/HudController", Class = "ModuleScript", Source = SRC_HUD, Replace = false },
 	{ Path = "StarterPlayerScripts/Ironhold/Controllers/BuildController", Class = "ModuleScript", Source = SRC_BUILD_CONTROLLER, Replace = false },
-	{ Path = "ServerScriptService/Ironhold/ServerBootstrap", Class = "Script", Source = SRC_SERVER_BOOTSTRAP, Replace = true },
-	{ Path = "StarterPlayerScripts/Ironhold/ClientBootstrap", Class = "LocalScript", Source = SRC_CLIENT_BOOTSTRAP, Replace = true },
+	{ Path = "ServerScriptService/Ironhold/ServerBootstrap", Class = "Script", Source = SRC_SERVER_BOOTSTRAP, Replace = true, StubMarker = "Current slice: verify the scaffold" },
+	{ Path = "StarterPlayerScripts/Ironhold/ClientBootstrap", Class = "LocalScript", Source = SRC_CLIENT_BOOTSTRAP, Replace = true, StubMarker = "ClientBootstrap - starts IRONHOLD client controllers." },
 }
 
 local function splitPath(path)
@@ -1601,6 +1601,24 @@ local function scaffoldPresent()
 	return existing ~= nil and existing:GetAttribute("IronholdScaffold") ~= nil
 end
 
+-- A replace target may be overwritten when it is plugin-owned, or when its source still
+-- matches the untouched scaffold stub. Hand-written content is never clobbered.
+local function isReplaceable(existing, spec)
+	if existing:GetAttribute(SCAFFOLD_SCRIPT_ATTRIBUTE) then
+		return true
+	end
+	if not spec.StubMarker then
+		return false
+	end
+	local ok, source = pcall(function()
+		return existing.Source
+	end)
+	if not ok or type(source) ~= "string" then
+		return false
+	end
+	return source:find(spec.StubMarker, 1, true) ~= nil
+end
+
 local function installSlice1()
 	if not StarterPlayerScripts then
 		warn("[Ironhold] StarterPlayerScripts not found. Slice 1 not installed.")
@@ -1628,15 +1646,15 @@ local function installSlice1()
 		else
 			local existing = parent:FindFirstChild(leafName)
 			if existing then
-				local owned = existing:GetAttribute(SCAFFOLD_SCRIPT_ATTRIBUTE) ~= nil
-				if spec.Replace and owned then
+				if spec.Replace and isReplaceable(existing, spec) then
 					existing.Source = spec.Source
+					existing:SetAttribute(SCAFFOLD_SCRIPT_ATTRIBUTE, true)
 					existing:SetAttribute(SLICE_ATTRIBUTE, SLICE_VERSION)
 					replaced = replaced + 1
-				elseif spec.Replace and not owned then
+				elseif spec.Replace then
 					skipped = skipped + 1
 					table.insert(problems, spec.Path
-						.. ": exists but is not plugin-owned, left untouched")
+						.. ": exists with custom content, left untouched")
 				else
 					skipped = skipped + 1
 				end
