@@ -1,99 +1,110 @@
 # IRONHOLD
 
 A base-building **tycoon-defense hybrid** for Roblox. By day you automate a production
-chain; by night the siege comes and your own walls, turrets and aim hold the line.
-Bank the profit, prestige, rebuild bigger.
+chain; by night the siege comes and your walls, turrets and aim hold the line. Bank the
+profit, prestige, rebuild bigger.
 
-- **Game idea / pitch:** [`docs/GAME_IDEA.md`](docs/GAME_IDEA.md)
-- **Design & engineering document:** [`docs/DESIGN.md`](docs/DESIGN.md)
-- **Studio installer plugin:** [`plugin/IronholdBuilder.plugin.lua`](plugin/IronholdBuilder.plugin.lua)
+| Document | What it covers |
+| --- | --- |
+| [`docs/GAME_IDEA.md`](docs/GAME_IDEA.md) | The pitch: concept, loop, progression, risks |
+| [`docs/DESIGN.md`](docs/DESIGN.md) | Engineering: architecture, security model, data, test plan |
 
 ---
 
-## Installing the plugin (one-time, ~60 seconds)
+## Install the whole game (one plugin)
 
-A Roblox **plugin** is required here, not a normal in-place Script: writing the `Source`
-property of a `Script`/`LocalScript`/`ModuleScript` is gated to the `PluginOrOpenCloud`
-capability, so only a plugin (or Open Cloud) can generate script files for you.
+**[`plugin/IronholdAll.plugin.lua`](plugin/IronholdAll.plugin.lua)** installs everything —
+plots, placement, economy, production, the siege, persistence, prestige, daily rewards,
+trading and monetization.
+
+A Roblox **plugin** is required: writing the `Source` property of a Script needs the
+`PluginOrOpenCloud` capability, so only a plugin can generate script files.
 
 1. Open your place in **Roblox Studio**.
-2. Insert a new **Script** into `ServerStorage` and rename it `IronholdBuilder`.
-3. Copy the entire contents of `plugin/IronholdBuilder.plugin.lua` into it.
-4. With that script selected in the **Explorer**, open Studio's **Plugins** menu and choose
-   **Save as Local Plugin**, then click **Save**.
+2. Insert a new **Script** into `ServerStorage`, rename it `IronholdAll`.
+3. Paste the entire contents of `plugin/IronholdAll.plugin.lua` into it.
+4. With it selected in the **Explorer**: **Plugins** menu → **Save as Local Plugin** → **Save**.
 5. **Delete the original script from `ServerStorage`** and work from the installed plugin.
-   (Leaving both around means edits can land on the wrong copy.)
-6. An **Ironhold** section now appears in the **Plugins** tab with three buttons.
+6. Click **Install Everything** in the new **Ironhold** toolbar section.
 
-## Using the plugin
-
-| Button | What it does |
-| --- | --- |
-| **Install Scaffold** | Creates the container tree, remote events, config module, shared security modules and bootstrap stubs described in the design doc. |
-| **Remove Scaffold** | Removes *only* instances this plugin created (verified by the `IronholdScaffold` attribute). Never touches your own content. |
-| **Open GameConfig** | Opens the content/tuning module in the Script Editor. |
-
-The install is **idempotent** — running it twice will not create a duplicate tree — and it is
-**undoable** via `Ctrl+Z` (the plugin records through `ChangeHistoryService`).
-
-## Slice 1 — plots, placement, economy
-
-A second plugin, [`plugin/IronholdSlice1.plugin.lua`](plugin/IronholdSlice1.plugin.lua), adds the
-first playable slice on top of the scaffold. Install it the same way (paste into a Script →
-**Save as Local Plugin**), then click **Install Slice 1**.
-
-| Button | What it does |
-| --- | --- |
-| **Install Slice 1** | Adds `Grid`, `EconomyService`, `PlotService`, `BuildingService`, `RemoteGate`, `HudController`, `BuildController`, and replaces both bootstrap stubs. |
-| **Remove Slice 1** | Removes the slice 1 scripts. |
-
-It refuses to run if the base scaffold is missing, and it only overwrites scripts that carry the
-`IronholdScaffoldScript` attribute — your own scripts are never touched.
-
-Expected Output after installing and pressing Play:
+Expected Output:
 
 ```
-[Ironhold] ServerBootstrap online | slice 1 | schema v1 | debug=false
-[Ironhold] <YourName> joined: plot assigned, 150 starting coins.
-[Ironhold] ClientBootstrap online | slice 1 | schema v1
+[Ironhold] Installed (build 1): 14 folders, 14 remotes, 24 scripts created, 0 updated.
+[Ironhold] ServerBootstrap online | full game | schema v1 | debug=false | monetization=false | trading=false
+[Ironhold] <YourName> joined (read-only).
 ```
 
-## Slice 2 — production loop
+The install is **undoable** (`Ctrl+Z`) and only ever touches instances carrying the
+`IronholdScaffold` attribute, so your own content is never modified.
 
-[`plugin/IronholdSlice2.plugin.lua`](plugin/IronholdSlice2.plugin.lua) makes the economy actually run.
-Install it the same way, then click **Install Slice 2**. Requires Slice 1.
+### Before saving works
 
-Adds `Shared/Progression` (every growth formula in one pure, testable module) and
-`ProductionService`; replaces `BuildingService`, `ServerBootstrap` and `HudController`.
+The place must be **published**, and in Studio enable
+**Game Settings → Security → Enable Studio Access to API Services**.
+Until then the game plays normally but every player joins **read-only** and nothing is
+saved — that is deliberate: a failed load never overwrites stored data.
 
-- Miner produces Ore, Conveyor adds +2% plot output each (capped +50%), Refinery turns Ore into
-  Ingots, Forge turns Ingots into Coins.
-- Conversion is **supply-limited**: output is scaled by the share of demand the stored resource
-  actually covered, so a chain cannot create value from nothing.
-- Production ticks at 1 Hz, not per frame, so cost stays flat as the base grows.
+### Faster testing
 
-## Slice 3 — the siege
+`Waves.DaySeconds` defaults to 150. Set it to `15` in
+`ReplicatedStorage/Ironhold/Config/GameConfig` to cycle day/siege quickly.
 
-[`plugin/IronholdSlice3.plugin.lua`](plugin/IronholdSlice3.plugin.lua) adds waves, enemies, Core health
-and combat. Install the same way, then click **Install Slice 3**. Requires Slice 2.
+---
 
-- **Day / Siege / Settle** state machine per player; the client cannot request a transition.
-- Enemies are server-moved anchored parts. Their health lives in a server module, not in an
-  attribute a client could write.
-- Enemies attack whatever blocks them, so **Walls are worth building**.
-- Turrets fire server-side. Players click an enemy; the client sends only the enemy uid and the
-  clicked position.
-- **The client's timestamp is ignored** — a client clock cannot be compared to the server clock,
-  so hit abuse is limited by a server-side per-target rate limit instead.
-- Core at 0 HP: the siege is lost and 25% of coins burn.
+## Repository layout
 
-## Current state
+```
+src/shared/    Validators, RateLimiter, Grid, Progression, GameConfig
+src/server/    13 authoritative services + ServerBootstrap
+src/client/    HudController, BuildController, SiegeController, ClientBootstrap
+tools/         build_plugin.py — generates the installer from src/
+plugin/        IronholdAll.plugin.lua (generated) + the older per-slice installers
+docs/          GAME_IDEA.md, DESIGN.md
+```
 
-- ✅ Scaffold: containers, remotes, config, shared security modules
-- ✅ Slice 1: plots, placement, upgrades, refunds, economy, HUD
-- ✅ Slice 2: production loop (mine, refine, forge, income)
-- ✅ Slice 3: siege — waves, enemies, Core HP, turret and player combat
-- ⬜ Slice 4: persistence, session lock, offline earnings
+`plugin/IronholdAll.plugin.lua` is **generated**. Edit files in `src/`, then run:
 
-Progression is **not persisted yet** — coins and buildings reset when the server closes. That is
-Slice 4.
+```
+python3 tools/build_plugin.py
+```
+
+The older `IronholdBuilder` / `IronholdSlice1..3` plugins are kept for reference; the
+all-in-one installer supersedes them.
+
+---
+
+## Feature status
+
+| System | State |
+| --- | --- |
+| Plots, placement, upgrades, refunds | ✅ implemented |
+| Production (mine → refine → forge) | ✅ implemented |
+| Siege: waves, enemies, Core HP, turrets, player shooting | ✅ implemented |
+| Persistence, session lock, offline earnings | ✅ implemented — needs a published place |
+| Prestige | ✅ implemented |
+| Daily rewards with streak | ✅ implemented |
+| Trading (coins) | ✅ implemented, **kill-switched off** by default |
+| Monetization | ✅ implemented, **off** until product ids are set |
+
+Trading is off via `Flags.TradingEnabled`. Monetization refuses to grant anything while a
+product id is `0`, so a half-configured game cannot hand out free rewards.
+
+### Known gaps
+
+- No item inventory yet, so trades move coins only.
+- Building layouts persist; cosmetics and settings do not.
+- Nothing has been run in Roblox Studio. See the verification note below.
+
+---
+
+## Verification
+
+- Every module parses with a real Lua parser; the generated plugin parses as a whole.
+- **188 cross-module calls** were statically resolved against the definitions they target —
+  this is what caught a call to a method that did not exist.
+- The three dependency-free modules (`Progression`, `Validators`, `RateLimiter`) were
+  **executed** in a Lua 5.5 runtime: 25 assertions on cost curves, NaN/inf rejection,
+  rate-limit windows and config values.
+
+None of it has run in Roblox Studio. Treat the Output window as the real test.
