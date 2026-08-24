@@ -38,6 +38,20 @@ Expected Output:
 The install is **undoable** (`Ctrl+Z`) and only ever touches instances carrying the
 `IronholdScaffold` attribute, so your own content is never modified.
 
+### Make it a permanent one-click plugin (like RoPilot or Lemon)
+
+The paste above happens **once**. Turning it into a Toolbox plugin means you never paste
+again, in any place, on any machine signed into your account:
+
+1. With the plugin script selected in `ServerStorage`, open **Plugins → Publish as Plugin**.
+2. Give it a name (`IRONHOLD`), a description, optionally a 512×512 thumbnail.
+3. Click **Submit**. It now appears in your **Toolbox → Inventory / Creations** tabs.
+4. From then on: Toolbox → click the plugin → install. It loads with an **IRONHOLD** section
+   in the Plugins tab and a dockable side panel with **Install IRONHOLD** / **Remove IRONHOLD**.
+
+There is no Open Cloud API for uploading plugins — Roblox only supports publishing them from
+Studio with your own account, so this one step cannot be automated from outside.
+
 ### Before saving works
 
 The place must be **published**, and in Studio enable

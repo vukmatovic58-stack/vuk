@@ -19,6 +19,10 @@
 	    Writing the Source property of a Script requires the PluginOrOpenCloud
 	    capability, so only a plugin can generate script files.
 
+	PANEL
+	    Adds an IRONHOLD section to the Plugins tab and a dockable side panel with
+	    Install / Remove buttons and a live status readout.
+
 	SAFETY
 	    - Undoable: every change is recorded through ChangeHistoryService.
 	    - Surgical: only instances carrying the IronholdScaffold attribute are
@@ -4662,26 +4666,221 @@ local function removeAll()
 	return removed > 0
 end
 
-local toolbar = plugin:CreateToolbar("Ironhold")
+----------------------------------------------------------------
+-- Panel (the RoPilot / Lemon style side panel)
+----------------------------------------------------------------
 
-local installButton = toolbar:CreateButton("Install Everything", "Install the complete IRONHOLD game", "")
-local removeButton = toolbar:CreateButton("Remove Everything", "Remove only what this plugin created", "")
+local widgetInfo = DockWidgetPluginGuiInfo.new(
+	Enum.InitialDockState.Right,
+	false,
+	false,
+	320, 460,
+	280, 380
+)
 
-installButton.ClickableWhenViewportHidden = true
-removeButton.ClickableWhenViewportHidden = true
+-- CreateDockWidgetPluginGuiAsync is the current API; the older sync method is kept as
+-- a fallback so the plugin still loads on a Studio build that lacks it.
+local widget = nil
+do
+	local ok, result = pcall(function()
+		return plugin:CreateDockWidgetPluginGuiAsync("IronholdPanel", widgetInfo)
+	end)
+	if ok and result then
+		widget = result
+	else
+		local ok2, result2 = pcall(function()
+			return plugin:CreateDockWidgetPluginGui("IronholdPanel", widgetInfo)
+		end)
+		if ok2 then
+			widget = result2
+		end
+	end
+end
 
-installButton.Click:Connect(function()
+local statusLabel
+local logLabel
+
+local function logLine(text)
+	print("[Ironhold] " .. text)
+	if logLabel then
+		if logLabel.Text == "" then
+			logLabel.Text = text
+		else
+			logLabel.Text = logLabel.Text .. "\n" .. text
+		end
+	end
+end
+
+local function installedVersion()
+	local existing = ReplicatedStorage:FindFirstChild("Ironhold")
+	if existing and existing:GetAttribute(SCAFFOLD_ATTRIBUTE) then
+		return existing:GetAttribute(SCAFFOLD_ATTRIBUTE)
+	end
+	return nil
+end
+
+local function refreshStatus()
+	if not statusLabel then
+		return
+	end
+	local version = installedVersion()
+	if version then
+		statusLabel.Text = "Installed in this place (build " .. tostring(version) .. ")"
+		statusLabel.TextColor3 = Color3.fromRGB(126, 211, 140)
+	else
+		statusLabel.Text = "Not installed in this place"
+		statusLabel.TextColor3 = Color3.fromRGB(230, 176, 96)
+	end
+end
+
+local function buildPanel()
+	if not widget then
+		warn("[Ironhold] Could not create the dock panel; use the toolbar buttons instead.")
+		return
+	end
+
+	widget.Name = "IronholdPanel"
+	widget.Title = "IRONHOLD"
+
+	local root = Instance.new("Frame")
+	root.Name = "Root"
+	root.Size = UDim2.fromScale(1, 1)
+	root.BackgroundColor3 = Color3.fromRGB(24, 26, 32)
+	root.BorderSizePixel = 0
+	root.Parent = widget
+
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Vertical
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 8)
+	layout.Parent = root
+
+	local padding = Instance.new("UIPadding")
+	padding.PaddingTop = UDim.new(0, 14)
+	padding.PaddingBottom = UDim.new(0, 14)
+	padding.PaddingLeft = UDim.new(0, 14)
+	padding.PaddingRight = UDim.new(0, 14)
+	padding.Parent = root
+
+	local title = Instance.new("TextLabel")
+	title.BackgroundTransparency = 1
+	title.Size = UDim2.new(1, 0, 0, 26)
+	title.Font = Enum.Font.GothamBlack
+	title.TextSize = 20
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextColor3 = Color3.fromRGB(245, 245, 245)
+	title.Text = "IRONHOLD"
+	title.LayoutOrder = 1
+	title.Parent = root
+
+	statusLabel = Instance.new("TextLabel")
+	statusLabel.BackgroundTransparency = 1
+	statusLabel.Size = UDim2.new(1, 0, 0, 18)
+	statusLabel.Font = Enum.Font.GothamMedium
+	statusLabel.TextSize = 14
+	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+	statusLabel.Text = ""
+	statusLabel.LayoutOrder = 2
+	statusLabel.Parent = root
+
+	local function makeButton(order, text, color)
+		local button = Instance.new("TextButton")
+		button.Size = UDim2.new(1, 0, 0, 38)
+		button.BackgroundColor3 = color
+		button.BorderSizePixel = 0
+		button.Font = Enum.Font.GothamBold
+		button.TextSize = 15
+		button.TextColor3 = Color3.fromRGB(250, 250, 250)
+		button.Text = text
+		button.AutoButtonColor = true
+		button.LayoutOrder = order
+		button.Parent = root
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = button
+		return button
+	end
+
+	local installButton = makeButton(3, "Install IRONHOLD", Color3.fromRGB(56, 128, 84))
+	local removeButton = makeButton(4, "Remove IRONHOLD", Color3.fromRGB(140, 62, 58))
+
+	local logScroll = Instance.new("ScrollingFrame")
+	logScroll.BackgroundTransparency = 1
+	logScroll.Size = UDim2.new(1, 0, 1, -170)
+	logScroll.BorderSizePixel = 0
+	logScroll.ScrollBarThickness = 4
+	logScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	logScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	logScroll.LayoutOrder = 5
+	logScroll.Parent = root
+
+	logLabel = Instance.new("TextLabel")
+	logLabel.BackgroundTransparency = 1
+	logLabel.Size = UDim2.new(1, 0, 0, 0)
+	logLabel.AutomaticSize = Enum.AutomaticSize.Y
+	logLabel.Font = Enum.Font.Code
+	logLabel.TextSize = 12
+	logLabel.TextXAlignment = Enum.TextXAlignment.Left
+	logLabel.TextYAlignment = Enum.TextYAlignment.Top
+	logLabel.TextWrapped = true
+	logLabel.TextColor3 = Color3.fromRGB(168, 176, 190)
+	logLabel.Text = "Ready."
+	logLabel.Parent = logScroll
+
+	installButton.Activated:Connect(function()
+		logLine("Installing...")
+		local ok, err = pcall(installAll)
+		if ok then
+			logLine("Done. Press Play to test.")
+		else
+			logLine("Failed: " .. tostring(err))
+		end
+		refreshStatus()
+	end)
+
+	removeButton.Activated:Connect(function()
+		logLine("Removing...")
+		local ok, err = pcall(removeAll)
+		if ok then
+			logLine("Removed.")
+		else
+			logLine("Failed: " .. tostring(err))
+		end
+		refreshStatus()
+	end)
+
+	refreshStatus()
+end
+
+buildPanel()
+
+----------------------------------------------------------------
+-- Toolbar
+----------------------------------------------------------------
+
+local toolbar = plugin:CreateToolbar("IRONHOLD")
+
+local panelButton = toolbar:CreateButton("IRONHOLD", "Open or close the IRONHOLD panel", "")
+local quickInstall = toolbar:CreateButton("Install", "Install IRONHOLD into this place", "")
+
+panelButton.ClickableWhenViewportHidden = true
+quickInstall.ClickableWhenViewportHidden = true
+
+panelButton.Click:Connect(function()
+	if widget then
+		widget.Enabled = not widget.Enabled
+	else
+		warn("[Ironhold] Panel unavailable on this Studio build; use the Install button.")
+	end
+end)
+
+quickInstall.Click:Connect(function()
 	local ok, err = pcall(installAll)
 	if not ok then
 		warn("[Ironhold] Install failed: " .. tostring(err))
 	end
-end)
-
-removeButton.Click:Connect(function()
-	local ok, err = pcall(removeAll)
-	if not ok then
-		warn("[Ironhold] Removal failed: " .. tostring(err))
-	end
+	refreshStatus()
 end)
 
 print("[Ironhold] Installer loaded. Build " .. tostring(BUILD_VERSION) .. ".")
