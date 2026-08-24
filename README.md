@@ -72,12 +72,27 @@ Adds `Shared/Progression` (every growth formula in one pure, testable module) an
   actually covered, so a chain cannot create value from nothing.
 - Production ticks at 1 Hz, not per frame, so cost stays flat as the base grows.
 
+## Slice 3 — the siege
+
+[`plugin/IronholdSlice3.plugin.lua`](plugin/IronholdSlice3.plugin.lua) adds waves, enemies, Core health
+and combat. Install the same way, then click **Install Slice 3**. Requires Slice 2.
+
+- **Day / Siege / Settle** state machine per player; the client cannot request a transition.
+- Enemies are server-moved anchored parts. Their health lives in a server module, not in an
+  attribute a client could write.
+- Enemies attack whatever blocks them, so **Walls are worth building**.
+- Turrets fire server-side. Players click an enemy; the client sends only the enemy uid and the
+  clicked position.
+- **The client's timestamp is ignored** — a client clock cannot be compared to the server clock,
+  so hit abuse is limited by a server-side per-target rate limit instead.
+- Core at 0 HP: the siege is lost and 25% of coins burn.
+
 ## Current state
 
 - ✅ Scaffold: containers, remotes, config, shared security modules
 - ✅ Slice 1: plots, placement, upgrades, refunds, economy, HUD
 - ✅ Slice 2: production loop (mine, refine, forge, income)
-- ⬜ Slice 3: siege (waves, enemies, Core HP, combat)
+- ✅ Slice 3: siege — waves, enemies, Core HP, turret and player combat
 - ⬜ Slice 4: persistence, session lock, offline earnings
 
 Progression is **not persisted yet** — coins and buildings reset when the server closes. That is
