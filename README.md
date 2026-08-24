@@ -58,11 +58,25 @@ Expected Output after installing and pressing Play:
 [Ironhold] ClientBootstrap online | slice 1 | schema v1
 ```
 
+## Slice 2 — production loop
+
+[`plugin/IronholdSlice2.plugin.lua`](plugin/IronholdSlice2.plugin.lua) makes the economy actually run.
+Install it the same way, then click **Install Slice 2**. Requires Slice 1.
+
+Adds `Shared/Progression` (every growth formula in one pure, testable module) and
+`ProductionService`; replaces `BuildingService`, `ServerBootstrap` and `HudController`.
+
+- Miner produces Ore, Conveyor adds +2% plot output each (capped +50%), Refinery turns Ore into
+  Ingots, Forge turns Ingots into Coins.
+- Conversion is **supply-limited**: output is scaled by the share of demand the stored resource
+  actually covered, so a chain cannot create value from nothing.
+- Production ticks at 1 Hz, not per frame, so cost stays flat as the base grows.
+
 ## Current state
 
 - ✅ Scaffold: containers, remotes, config, shared security modules
 - ✅ Slice 1: plots, placement, upgrades, refunds, economy, HUD
-- ⬜ Slice 2: production loop (math-based income)
+- ✅ Slice 2: production loop (mine, refine, forge, income)
 - ⬜ Slice 3: siege (waves, enemies, Core HP, combat)
 - ⬜ Slice 4: persistence, session lock, offline earnings
 
