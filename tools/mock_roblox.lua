@@ -103,6 +103,8 @@ InstanceMeta.__newindex = function(t, k, v)
 	end
 end
 
+_G._buttons = {}
+
 local function newInstance(class)
 	local inst = {
 		_class = class,
@@ -128,6 +130,11 @@ local function newInstance(class)
 	end
 	function inst:WaitForChild(name)
 		return self:FindFirstChild(name)
+	end
+	inst.Activated = makeSignal()
+	inst.Click = makeSignal()
+	if class == "TextButton" then
+		table.insert(_G._buttons, inst)
 	end
 	function inst:GetChildren()
 		local out = {}
@@ -344,3 +351,135 @@ _G.setPlayerPosition = function(p, x, y, z)
 end
 
 print("[mock] ready")
+
+
+----------------------------------------------------------------
+-- Plugin APIs
+----------------------------------------------------------------
+local ChangeHistoryService = getService("ChangeHistoryService")
+ChangeHistoryService._recordings = 0
+ChangeHistoryService._finished = 0
+function ChangeHistoryService:TryBeginRecording(name)
+	self._recordings = self._recordings + 1
+	return "rec" .. tostring(self._recordings)
+end
+function ChangeHistoryService:FinishRecording(id, op)
+	self._finished = self._finished + 1
+end
+
+local StarterPlayer = getService("StarterPlayer")
+local sps = newInstance("Folder")
+sps.Name = "StarterPlayerScripts"
+sps.Parent = StarterPlayer
+
+getService("StarterGui")
+
+_G.widgets = {}
+_G.toolbars = {}
+
+local pluginStub = {}
+function pluginStub:CreateDockWidgetPluginGui(id, info)
+	local w = newInstance("DockWidgetPluginGui")
+	w.Name = id
+	w.Enabled = info and info.InitialEnabled or false
+	w._guiId = id
+	table.insert(_G.widgets, w)
+	return w
+end
+function pluginStub:CreateToolbar(name)
+	local bar = { _name = name, _buttons = {} }
+	function bar:CreateButton(text, tooltip, icon)
+		local b = newInstance("PluginToolbarButton")
+		b.Text = text
+		b.ClickableWhenViewportHidden = false
+		table.insert(self._buttons, b)
+		return b
+	end
+	table.insert(_G.toolbars, bar)
+	return bar
+end
+_G.plugin = pluginStub
+
+_G.DockWidgetPluginGuiInfo = {
+	new = function(state, enabled, override, fx, fy, mw, mh)
+		return {
+			InitialDockState = state, InitialEnabled = enabled,
+			InitialEnabledShouldOverrideRestore = override,
+			FloatingXSize = fx, FloatingYSize = fy, MinWidth = mw, MinHeight = mh,
+		}
+	end,
+}
+
+_G.clickButton = function(text)
+	for _, b in ipairs(_G._buttons) do
+		if b.Text == text and not b._destroyed then
+			b.Activated:Fire()
+			return true
+		end
+	end
+	return false
+end
+
+_G.clickToolbar = function(text)
+	for _, bar in ipairs(_G.toolbars) do
+		for _, b in ipairs(bar._buttons) do
+			if b.Text == text then
+				b.Click:Fire()
+				return true
+			end
+		end
+	end
+	return false
+end
+
+_G.countDescendants = function(node)
+	local n = 0
+	local function walk(x)
+		for _, c in ipairs(x._children or {}) do
+			if not c._destroyed then
+				n = n + 1
+				walk(c)
+			end
+		end
+	end
+	walk(node)
+	return n
+end
+
+_G.findDeep = function(root, name)
+	local result
+	local function walk(x)
+		for _, c in ipairs(x._children or {}) do
+			if not c._destroyed then
+				if c.Name == name then result = c end
+				walk(c)
+			end
+		end
+	end
+	walk(root)
+	return result
+end
+
+print("[mock] plugin APIs ready")
+
+
+-- Clears the Ironhold folder the server tests rely on, so plugin tests start from a
+-- place with nothing installed.
+_G.resetPlace = function()
+	local rs = getService("ReplicatedStorage")
+	local existing = rs:FindFirstChild("Ironhold")
+	if existing then
+		existing:Destroy()
+	end
+	local sss = getService("ServerScriptService")
+	local serverFolder = sss:FindFirstChild("Ironhold")
+	if serverFolder then
+		serverFolder:Destroy()
+	end
+	local sp = getService("StarterPlayer")
+	local sps = sp:FindFirstChild("StarterPlayerScripts")
+	local controllers = sps and sps:FindFirstChild("Ironhold")
+	if controllers then
+		controllers:Destroy()
+	end
+end

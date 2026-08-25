@@ -93,7 +93,9 @@ _G.countEnemies = function(plot)
 end
 """)
 
-src = io.open("plugin/Ironhold.plugin.lua", encoding="utf-8").read()
+# The plugin-only installer lives in plugin/Ironhold.plugin.lua; this suite targets
+# the build that still embeds the game code.
+src = io.open("plugin/IronholdGame.plugin.lua", encoding="utf-8").read()
 m = re.search(r"local SERVER = \[==\[\n(.*?)\n\]==\]", src, re.S)
 if not m:
     print("FAIL  could not extract SERVER block")

@@ -11,6 +11,25 @@ profit, prestige, rebuild bigger.
 
 ---
 
+## Install the plugin
+
+**[`plugin/Ironhold.plugin.lua`](plugin/Ironhold.plugin.lua)** — 475 lines, the Studio plugin
+itself. A dockable panel in the style of Lemonade: open it from the Plugins tab and click
+**Install IRONHOLD**. It creates the folder structure, the five RemoteEvents, and empty
+`Server` / `Client` script stubs. Game logic goes in those stubs later.
+
+[`plugin/IronholdGame.plugin.lua`](plugin/IronholdGame.plugin.lua) is the earlier all-in-one
+build that also embeds a playable tycoon-defense game, if you want that instead.
+
+## Tests
+
+Both builds are executed against a mock Roblox runtime, not just read:
+
+```
+python3 tools/test_plugin.py    # 43 assertions - panel, toolbar, install, remove, safety
+python3 tools/test_server.py    # 46 assertions - placement, economy, waves, combat, teardown
+```
+
 ## Install the whole game (one plugin)
 
 **[`plugin/IronholdAll.plugin.lua`](plugin/IronholdAll.plugin.lua)** installs everything —
