@@ -113,6 +113,8 @@ local function newInstance(class)
 		Name = class,
 		Parent = nil,
 		Size = Vec3.new(1, 1, 1),
+		AbsoluteCanvasSize = { X = 0, Y = 0 },
+		CanvasPosition = { X = 0, Y = 0 },
 	}
 	function inst:SetAttribute(k, v) self._attrs[k] = v end
 	function inst:GetAttribute(k) return self._attrs[k] end
