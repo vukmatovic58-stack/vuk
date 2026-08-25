@@ -297,6 +297,7 @@ end
 
 local statusLabel
 local logLabel
+local logScroll
 
 local function logLine(text)
 	print("[IRONHOLD] " .. text)
@@ -306,6 +307,13 @@ local function logLine(text)
 		else
 			logLabel.Text = logLabel.Text .. "\n" .. text
 		end
+	end
+	-- The label grows on the next frame, so defer the scroll or the newest line
+	-- stays below the fold and it looks like the install never finished.
+	if logScroll then
+		task.defer(function()
+			logScroll.CanvasPosition = Vector2.new(0, logScroll.AbsoluteCanvasSize.Y)
+		end)
 	end
 end
 
@@ -419,7 +427,7 @@ local function buildPanel()
 	local installButton = makeButton(3, "Install IRONHOLD", Color3.fromRGB(56, 128, 84))
 	local removeButton = makeButton(4, "Remove IRONHOLD", Color3.fromRGB(140, 62, 58))
 
-	local logScroll = Instance.new("ScrollingFrame")
+	logScroll = Instance.new("ScrollingFrame")
 	logScroll.BackgroundTransparency = 1
 	logScroll.Size = UDim2.new(1, 0, 1, -170)
 	logScroll.BorderSizePixel = 0
