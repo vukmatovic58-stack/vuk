@@ -95,12 +95,7 @@ end
 
 # The plugin-only installer lives in plugin/Ironhold.plugin.lua; this suite targets
 # the build that still embeds the game code.
-src = io.open("plugin/IronholdGame.plugin.lua", encoding="utf-8").read()
-m = re.search(r"local SERVER = \[==\[\n(.*?)\n\]==\]", src, re.S)
-if not m:
-    print("FAIL  could not extract SERVER block")
-    sys.exit(1)
-server = m.group(1)
+server = io.open("standalone/IronholdServer.lua", encoding="utf-8").read()
 
 passed = failed = 0
 errors = []
