@@ -1100,7 +1100,7 @@ local function stateFor(char)
 		return nil
 	end
 	noRig[char] = nil
-	st = { rig = rig, crouch = 0, crouchWant = false, clip = nil, clipAt = 0, grabbed = false, phase = 0 }
+	st = { rig = rig, crouch = 0, crouchWant = false, clip = nil, clipAt = 0, grabbed = false, phase = 0, gait = 0, run = 0, air = 0 }
 	anims[char] = st
 	return st
 end
@@ -1194,14 +1194,16 @@ local function updateChar(char, now, dt)
 
 	local final = {}
 
+	local rootPart = char:FindFirstChild("HumanoidRootPart")
+	local vel = rootPart and rootPart.AssemblyLinearVelocity
+	local speed, vy = 0, 0
+	if vel then
+		speed = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
+		vy = vel.Y
+	end
+
 	if st.crouch > 0 then
 		merge(final, st.rig.r6 and CROUCH_R6 or CROUCH, st.crouch)
-		local rootPart = char:FindFirstChild("HumanoidRootPart")
-		local vel = rootPart and rootPart.AssemblyLinearVelocity
-		local speed = 0
-		if vel then
-			speed = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
-		end
 		if speed > 1.5 then
 			st.phase = st.phase + dt * (3.4 + speed * 0.42)
 			local s = math.sin(st.phase)
@@ -1211,6 +1213,98 @@ local function updateChar(char, now, dt)
 				root = { dy = math.abs(s) * 0.10 },
 			}, st.crouch)
 		end
+	end
+
+	--// ---------- locomotion ----------
+	--// the layer under everything else: idle breathing, a real walk/run cycle,
+	--// an air pose and a landing squash.  Hit games animate every frame you are
+	--// moving, not just the frames where you press a key.
+	local grounded = math.abs(vy) < 6
+	st.air = st.air or 0
+	if not grounded then
+		st.air = math.min(1, st.air + dt * 6)
+	elseif st.air > 0.02 then
+		--// touchdown: the harder the fall, the deeper the squash
+		if st.air > 0.22 then
+			st.landAt = now
+			st.landPow = math.clamp(st.air, 0, 1)
+		end
+		st.air = math.max(0, st.air - dt * 9)
+	end
+	local runWant = math.clamp((speed - 1.5) / 10, 0, 1)
+	st.run = (st.run or 0) + (runWant - (st.run or 0)) * math.min(1, dt * 9)
+	local moveW = math.min(1, st.run * 1.15) * (1 - st.crouch) * (st.grabbed and 0 or 1)
+	local clipBusy = st.clip and 0.8 or 0
+
+	if st.air > 0.02 then
+		--// knees up, arms out for balance: reads as airborne from any camera
+		local tuck = st.air
+		merge(final, {
+			hipR = { p = 30 * tuck }, hipL = { p = 14 * tuck },
+			kneeR = { p = -54 * tuck }, kneeL = { p = -28 * tuck },
+			ankR = { p = 16 * tuck }, ankL = { p = 8 * tuck },
+			shR = { p = -18 * tuck, r = -26 * tuck }, shL = { p = -18 * tuck, r = 26 * tuck },
+			elbR = { p = 38 * tuck }, elbL = { p = 38 * tuck },
+			waist = { p = -7 * tuck }, neck = { p = 5 * tuck },
+			root = { dy = -0.12 * tuck },
+		}, 1)
+	end
+
+	if moveW > 0.02 then
+		local rate = 2.5 + speed * 0.55
+		st.gait = (st.gait or 0) + dt * rate
+		local s = math.sin(st.gait)
+		local c = math.cos(st.gait)
+		local legAmp = 24 + st.run * 26
+		local armAmp = (14 + st.run * 26) * (1 - clipBusy)
+		local bob = math.abs(c) * (0.04 + st.run * 0.14)
+		local cycle = {
+			hipR = { p = -s * legAmp }, hipL = { p = s * legAmp },
+			shR = { p = s * armAmp, r = -6 }, shL = { p = -s * armAmp, r = 6 },
+			elbR = { p = 16 + st.run * 18 }, elbL = { p = 16 + st.run * 18 },
+			waist = { p = -2 - st.run * 10, y = s * 4 },
+			neck = { p = 3 + st.run * 10 },
+			root = { dy = bob, dz = -st.run * 0.12 },
+		}
+		if not st.rig.r6 then
+			--// knees only bend on the leg that is travelling backwards
+			cycle.kneeR = { p = -math.max(0, -c) * (16 + st.run * 34) }
+			cycle.kneeL = { p = -math.max(0, c) * (16 + st.run * 34) }
+			cycle.ankR = { p = math.max(0, -c) * 12 }
+			cycle.ankL = { p = math.max(0, c) * 12 }
+		end
+		merge(final, cycle, moveW)
+	end
+
+	local idleW = math.clamp(1 - st.run * 1.6, 0, 1) * (1 - st.air) * (1 - st.crouch) * (1 - clipBusy)
+	if idleW > 0.02 then
+		--// breathing plus a slow weight shift: six players standing still never
+		--// look like statues, so you can never quite tell who is about to move
+		local breath = math.sin(now * 1.7)
+		local sway = math.sin(now * 0.55)
+		merge(final, {
+			waist = { p = -1.5 + breath * 1.7, r = sway * 1.5 },
+			neck = { p = 1.2 - breath * 1.6, y = sway * 2.8 },
+			shR = { p = 3 + breath * 2.4, r = -6 - breath * 1.6 },
+			shL = { p = 3 + breath * 2.4, r = 6 + breath * 1.6 },
+			elbR = { p = 12 + breath * 3 }, elbL = { p = 12 + breath * 3 },
+			root = { dy = breath * 0.04 },
+		}, idleW * 0.9)
+	end
+
+	if st.landAt and now - st.landAt < 0.30 then
+		--// arrive, overshoot, settle: a single sine bump, no bounce-back
+		local k = (now - st.landAt) / 0.30
+		local squash = math.sin(math.clamp(k, 0, 1) * math.pi) * (st.landPow or 1)
+		merge(final, {
+			hipR = { p = 34 * squash }, hipL = { p = 34 * squash },
+			kneeR = { p = -62 * squash }, kneeL = { p = -62 * squash },
+			ankR = { p = 28 * squash }, ankL = { p = 28 * squash },
+			waist = { p = 16 * squash }, neck = { p = -12 * squash },
+			shR = { p = -16 * squash, r = -18 * squash }, shL = { p = -16 * squash, r = 18 * squash },
+			elbR = { p = 42 * squash }, elbL = { p = 42 * squash },
+			root = { dy = -0.50 * squash },
+		}, 1)
 	end
 
 	if st.clip then
