@@ -35,6 +35,21 @@ local GrabEvent = ReplicatedStorage:FindFirstChild("GrabEvent")
 local SONAR_COOLDOWN = 10
 local CLAP_COOLDOWN = 3.0
 
+--// the body animation layer lives in EchoEffects.  It has to fire on the same
+--// frame as the input, not one server round-trip later, so the two scripts talk
+--// through a client-side bindable instead of through a remote.
+local ActionEvent = playerGui:FindFirstChild("EchoActionEvent")
+if not ActionEvent then
+	ActionEvent = Instance.new("BindableEvent")
+	ActionEvent.Name = "EchoActionEvent"
+	ActionEvent.Parent = playerGui
+end
+local function action(kind, value)
+	if ActionEvent then
+		ActionEvent:Fire(kind, value)
+	end
+end
+
 local state = {
 	phase = "INTERMISSION",
 	inRound = false,
@@ -1211,6 +1226,13 @@ RoundStateEvent.OnClientEvent:Connect(function(phase, timeLeft, msg, beaconRem, 
 		abilityBar.Visible = false
 		ghostPanel.Visible = false
 		spectateBar.Visible = false
+		--// the body layer needs to know it was YOU who came out alive
+		local text = string.upper(tostring(msg or ""))
+		if string.find(text, string.upper(player.Name), 1, true) or string.find(text, "YOU ", 1, true) then
+			action("Win")
+		elseif string.find(text, "NOBODY MADE IT OUT", 1, true) then
+			action("Lost")
+		end
 		if state.spectating then
 			stopSpectating()
 		end
@@ -1532,6 +1554,7 @@ local function doSonar()
 	if os.clock() < state.qReady then return end
 	state.qReady = os.clock() + (state.upgrades.CoolHead and 7 or SONAR_COOLDOWN)
 	popSlot("Q")
+	action("Pulse")
 	EchoEvent:FireServer("Pulse")
 end
 
@@ -1540,6 +1563,7 @@ local function doClap()
 	if os.clock() < state.eReady then return end
 	state.eReady = os.clock() + CLAP_COOLDOWN
 	popSlot("B")
+	action("Clap")
 	EchoEvent:FireServer("Clap", camera.CFrame.LookVector)
 end
 
@@ -1552,6 +1576,7 @@ local function doDecoy()
 	if os.clock() < state.rReady then return end
 	state.rReady = os.clock() + 2
 	popSlot("R")
+	action("Decoy")
 	EchoEvent:FireServer("Decoy")
 end
 
@@ -1559,6 +1584,7 @@ local function toggleCrouch()
 	if not state.inRound then return end
 	state.crouched = not state.crouched
 	popSlot("C")
+	action("Crouch", state.crouched)
 	EchoEvent:FireServer("Crouch", state.crouched)
 end
 
@@ -1824,6 +1850,7 @@ spawnGrabCircle = function()
 		tween(sc, 0.1, { Scale = 1.35 })
 		b:Destroy()
 		if grabTaps >= GRAB_NEED then
+			action("Struggle")
 			if GrabEvent then GrabEvent:FireServer("Escape") end
 			stopGrabUi()
 		else
@@ -1864,10 +1891,12 @@ if not GrabEvent then
 end
 
 if GrabEvent then
-	GrabEvent.OnClientEvent:Connect(function(action, arg)
-		if action == "Start" then
+	GrabEvent.OnClientEvent:Connect(function(kind, arg)
+		if kind == "Start" then
+			action("Grabbed", true)
 			startGrabUi(tonumber(arg) or 25)
-		elseif action == "End" then
+		elseif kind == "End" then
+			action("Grabbed", false)
 			stopGrabUi()
 		end
 	end)

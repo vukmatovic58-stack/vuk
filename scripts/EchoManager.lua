@@ -267,11 +267,17 @@ local function placeWatcher(pos)
 end
 
 --// ---------- animation ----------
+local watcherLastStage, watcherStageAt = "sleep", 0
+
 local function poseWatcher(now, dt)
 	if not watcher.Parent then return end
 	if not (wTorso and wHead and wArmL and wArmR and wLegL and wLegR) then return end
 
 	local stage = watcherStage
+	if stage ~= watcherLastStage then
+		watcherLastStage, watcherStageAt = stage, now
+	end
+	local stageAge = now - watcherStageAt
 	local cadence, leanTarget, armOut, legAmp, armAmp, armFwd = 0, 0.10, 0.14, 0, 0.04, 0
 	if stage == "wander" then
 		cadence = math.clamp(watcherSpeedNow, 0, 9) * 0.95 + 0.5
@@ -301,6 +307,17 @@ local function poseWatcher(now, dt)
 
 	local root = CFrame.new(Vector3.new(watcherPos.X, hipY, watcherPos.Z)) * CFrame.Angles(0, watcherYaw, 0)
 
+	--// the grab gets an anticipation beat: a smoothstep lunge that throws its
+	--// weight forward over 0.16s, then a held shudder instead of a frozen pose
+	local lunge, dip = 0, 0
+	if stage == "grab" then
+		local k = math.clamp(stageAge / 0.16, 0, 1)
+		local s2 = k * k * (3 - 2 * k)
+		lunge = s2 * 1.25
+		dip = (1 - s2) * 0.30
+		root = root * CFrame.new(0, 0, -lunge) * CFrame.new(math.sin(now * 19) * 0.035, 0, 0)
+	end
+
 	-- torso pivots at the hips, not the chest
 	local roll = math.sin(watcherPhase) * 0.045
 	local body = root * CFrame.Angles(watcherLean, 0, roll)
@@ -324,7 +341,7 @@ local function poseWatcher(now, dt)
 	if stage == "hunt" or stage == "grab" then
 		headYaw = headYaw + math.sin(now * 12.0) * 0.035
 	end
-	local headPitch = (stage == "hunt" or stage == "grab") and 0.18 or (0.02 + math.sin(watcherBreath * 0.9) * 0.04)
+	local headPitch = (stage == "hunt" or stage == "grab") and (0.18 + dip) or (0.02 + math.sin(watcherBreath * 0.9) * 0.04)
 	local headCF = body * CFrame.new(0, RIG.headY, 0.18) * CFrame.Angles(headPitch, headYaw, math.sin(now * 2.1) * 0.03)
 	wHead.CFrame = headCF
 

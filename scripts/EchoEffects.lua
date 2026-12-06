@@ -708,4 +708,683 @@ task.spawn(function()
 	end
 end)
 
+--// ===================================================================
+--//  BODY ANIMATION  —  procedural pose layer
+--//
+--//  Every hit game animates the same handful of beats: a 3-4 frame
+--//  anticipation, a fast snap to the contact pose, a short hold on the
+--//  impact frame (hitstop), then an overshoot that settles back to
+--//  neutral a beat later.  That is what "weight" is.  Doors, Evade, Flee
+--//  the Facility and Murder Mystery all read that way, and none of it
+--//  needs an uploaded clip.
+--//
+--//  So: no asset ids.  Poses are written in body space - pitch (+ = the
+--//  limb swings forward), yaw (+ = turn left), roll (+ = toward the
+--//  character's right) - and each rig's joints are mapped onto those axes
+--//  once, at spawn, from the joint's own C0.  That keeps it correct on R15,
+--//  on R6, on odd avatars and on the newer AnimationConstraint rigs, where
+--//  a hardcoded "RightShoulder takes X" would be wrong half the time.
+--// ===================================================================
+local DEG = math.pi / 180
+local AXIS = { Vector3.new(1, 0, 0), Vector3.new(0, 1, 0), Vector3.new(0, 0, 1) }
+local JOINT_CLASSES = { Motor6D = true, AnimationConstraint = true }
+
+local R15_JOINTS = {
+	root = "Root", waist = "Waist", neck = "Neck",
+	shR = "RightShoulder", elbR = "RightElbow", wrR = "RightWrist",
+	shL = "LeftShoulder", elbL = "LeftElbow", wrL = "LeftWrist",
+	hipR = "RightHip", kneeR = "RightKnee", ankR = "RightAnkle",
+	hipL = "LeftHip", kneeL = "LeftKnee", ankL = "LeftAnkle",
+}
+local R6_JOINTS = {
+	root = "RootJoint", neck = "Neck",
+	shR = "Right Shoulder", shL = "Left Shoulder",
+	hipR = "Right Hip", hipL = "Left Hip",
+}
+
+local function jointOf(model, name)
+	local inst = model:FindFirstChild(name, true)
+	if inst and JOINT_CLASSES[inst.ClassName] then
+		return inst
+	end
+	return nil
+end
+
+-- which of the joint's own axes points along the body axis we asked for
+local function bestAxis(jf, target)
+	local bestAbs, bestIndex, bestSign = -1, 1, 1
+	for i = 1, 3 do
+		local v = AXIS[i]
+		local d
+		if i == 1 then
+			d = jf.XVector:Dot(target)
+		elseif i == 2 then
+			d = jf.YVector:Dot(target)
+		else
+			d = jf.ZVector:Dot(target)
+		end
+		local ad = math.abs(d)
+		if ad > bestAbs then
+			bestAbs, bestIndex, bestSign = ad, i, (d >= 0 and 1 or -1)
+		end
+	end
+	return AXIS[bestIndex] * bestSign
+end
+
+local function buildRig(char)
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local rootPart = char:FindFirstChild("HumanoidRootPart")
+	if not hum or not rootPart then return nil end
+
+	local set = char:FindFirstChild("UpperTorso") and R15_JOINTS or R6_JOINTS
+	local bodyCF = rootPart.CFrame
+	local rig = { model = char, joints = {}, alias = {}, r6 = (set == R6_JOINTS) }
+
+	for key, jointName in pairs(set) do
+		local joint = jointOf(char, jointName)
+		if joint then
+			local axp, axy, axr = AXIS[1], AXIS[2], AXIS[3]
+			--// Motor6D carries the rest pose in C0, so the joint's real frame
+			--// can be measured instead of guessed.  Constraints expose no C0;
+			--// theirs already line up with the body.
+			if joint.ClassName == "Motor6D" and joint.Part0 and joint.C0 then
+				local jf = joint.Part0.CFrame * joint.C0
+				axp = bestAxis(jf, bodyCF.XVector)
+				axy = bestAxis(jf, bodyCF.YVector)
+				axr = bestAxis(jf, bodyCF.ZVector)
+			end
+			--// pitch means "the top of this segment moves forward", which is
+			--// the opposite raw rotation for a spine joint than for an arm
+			local flip = (key == "waist" or key == "neck" or key == "root")
+			rig.joints[key] = { j = joint, axp = axp, axy = axy, axr = axr, flipP = flip }
+		end
+	end
+
+	--// R6 has no waist: fold the torso pitch into the root joint instead
+	if rig.r6 then
+		rig.alias.waist = "root"
+		rig.alias.elbR = "shR"
+		rig.alias.elbL = "shL"
+		rig.alias.kneeR = "hipR"
+		rig.alias.kneeL = "hipL"
+		rig.alias.ankR = "hipR"
+		rig.alias.ankL = "hipL"
+	end
+
+	if not rig.joints.root and not rig.joints.waist and not rig.joints.shR then
+		return nil
+	end
+	return rig
+end
+
+--// ---------- poses ----------
+-- a pose entry: p = pitch deg (+forward), y = yaw deg (+left), r = roll deg (+right)
+--               dx / dy / dz = offset in studs (right / up / back)
+local function pose(t)
+	local out = {}
+	for k, e in pairs(t) do
+		out[k] = { p = e.p or 0, y = e.y or 0, r = e.r or 0, dx = e.dx or 0, dy = e.dy or 0, dz = e.dz or 0 }
+	end
+	return out
+end
+
+local function merge(dst, src, w)
+	if not src or w == 0 then return dst end
+	for k, e in pairs(src) do
+		local d = dst[k]
+		if not d then
+			d = { p = 0, y = 0, r = 0, dx = 0, dy = 0, dz = 0 }
+			dst[k] = d
+		end
+		d.p = d.p + (e.p or 0) * w
+		d.y = d.y + (e.y or 0) * w
+		d.r = d.r + (e.r or 0) * w
+		d.dx = d.dx + (e.dx or 0) * w
+		d.dy = d.dy + (e.dy or 0) * w
+		d.dz = d.dz + (e.dz or 0) * w
+	end
+	return dst
+end
+
+local function blendPose(a, b, t)
+	local out = {}
+	for k, e in pairs(a) do
+		local f = b[k]
+		out[k] = {
+			p = (e.p or 0) + (((f and f.p or 0) - (e.p or 0)) * t),
+			y = (e.y or 0) + (((f and f.y or 0) - (e.y or 0)) * t),
+			r = (e.r or 0) + (((f and f.r or 0) - (e.r or 0)) * t),
+			dx = (e.dx or 0) + (((f and f.dx or 0) - (e.dx or 0)) * t),
+			dy = (e.dy or 0) + (((f and f.dy or 0) - (e.dy or 0)) * t),
+			dz = (e.dz or 0) + (((f and f.dz or 0) - (e.dz or 0)) * t),
+		}
+	end
+	for k, f in pairs(b) do
+		if not out[k] then
+			out[k] = {
+				p = (f.p or 0) * t, y = (f.y or 0) * t, r = (f.r or 0) * t,
+				dx = (f.dx or 0) * t, dy = (f.dy or 0) * t, dz = (f.dz or 0) * t,
+			}
+		end
+	end
+	return out
+end
+
+local function easeLinear(t) return t end
+local function easeInQuad(t) return t * t end
+local function easeOutQuad(t) return 1 - (1 - t) * (1 - t) end
+local function easeInCubic(t) return t * t * t end
+local function easeOutCubic(t) return 1 - (1 - t) ^ 3 end
+local function easeInOutQuad(t)
+	if t < 0.5 then return 2 * t * t end
+	return 1 - ((-2 * t + 2) ^ 2) / 2
+end
+local function easeOutBack(t)
+	local c1, c3 = 1.70158, 2.70158
+	return 1 + c3 * (t - 1) ^ 3 + c1 * (t - 1) ^ 2
+end
+
+local EASE = {
+	linear = easeLinear, inQuad = easeInQuad, outQuad = easeOutQuad,
+	inCubic = easeInCubic, outCubic = easeOutCubic,
+	inOutQuad = easeInOutQuad, backOut = easeOutBack,
+}
+
+local function sampleClip(clip, t)
+	--// hitstop: the pose freezes on the contact frame for `hold` seconds.
+	--// Two frames of dead stop is the cheapest way to make a hit land.
+	if clip.hit and t > clip.hit then
+		t = clip.hit + math.max(0, t - clip.hit - (clip.hold or 0))
+	end
+	local keys = clip.poses
+	if t <= keys[1].t then return keys[1].pose end
+	for i = 2, #keys do
+		if t < keys[i].t then
+			local a, b = keys[i - 1], keys[i]
+			local span = math.max(0.0001, b.t - a.t)
+			local k = (t - a.t) / span
+			return blendPose(a.pose, b.pose, (EASE[b.ease or "inOutQuad"] or easeInOutQuad)(k))
+		end
+	end
+	return keys[#keys].pose
+end
+
+--// ---------- the clip library ----------
+local NEUTRAL = {}
+
+-- the clap: both hands sweep out, then whip together in front of the chest
+local CLAP_WIND = pose{
+	shR = { p = -20, r = -16 }, shL = { p = -20, r = 16 },
+	elbR = { p = 26 }, elbL = { p = 26 },
+	waist = { p = -7 }, neck = { p = -5 },
+	root = { dy = 0.06, dz = 0.03 },
+}
+local CLAP_HIT = pose{
+	shR = { p = 74, r = -36 }, shL = { p = 74, r = 36 },
+	elbR = { p = 48 }, elbL = { p = 48 },
+	waist = { p = 13 }, neck = { p = 11 },
+	hipR = { p = 10 }, hipL = { p = 10 },
+	kneeR = { p = -16 }, kneeL = { p = -16 },
+	root = { dy = -0.22, dz = -0.05 },
+}
+local CLAP_SETTLE = pose{
+	shR = { p = 32, r = -15 }, shL = { p = 32, r = 15 },
+	elbR = { p = 18 }, elbL = { p = 18 },
+	waist = { p = 2 }, neck = { p = 2 },
+	root = { dy = -0.05 },
+}
+
+-- the sonar: gather to the chest, then shove both palms out
+local SONAR_CHARGE = pose{
+	shR = { p = 20, r = 8 }, shL = { p = 20, r = -8 },
+	elbR = { p = 62 }, elbL = { p = 62 },
+	waist = { p = 6 }, neck = { p = -4 },
+	root = { dy = -0.10 },
+}
+local SONAR_PUSH = pose{
+	shR = { p = 84, r = -4 }, shL = { p = 84, r = 4 },
+	elbR = { p = 6 }, elbL = { p = 6 },
+	wrR = { p = 10 }, wrL = { p = 10 },
+	waist = { p = -5 }, neck = { p = 7 },
+	root = { dz = -0.08, dy = 0.04 },
+}
+
+-- the decoy: overhand throw with a proper follow-through across the body
+local THROW_WIND = pose{
+	shR = { p = -58, r = -30 }, elbR = { p = 88 },
+	shL = { p = 16, r = 8 }, elbL = { p = 30 },
+	waist = { y = -20 }, neck = { y = -10 },
+	root = { dy = -0.04 },
+}
+local THROW_REL = pose{
+	shR = { p = 72, r = -10 }, elbR = { p = 8 },
+	shL = { p = -12 }, elbL = { p = 10 },
+	waist = { y = 16 }, neck = { y = 12 },
+}
+local THROW_FOLLOW = pose{
+	shR = { p = 40, r = -34 }, elbR = { p = 34 },
+	waist = { y = 8 },
+}
+
+-- caught by the watcher: both arms up, shoulders rolling
+local STRUGGLE = pose{
+	shR = { p = 96, r = 26 }, shL = { p = 96, r = -26 },
+	elbR = { p = 40 }, elbL = { p = 40 },
+	waist = { p = -6 }, neck = { p = -12 },
+	root = { dy = 0.05 },
+}
+
+-- survived the round: two fist pumps, arms overhead
+local WIN_UP = pose{
+	shR = { p = 10, r = 148 }, shL = { p = 10, r = -148 },
+	elbR = { p = 10 }, elbL = { p = 10 },
+	waist = { p = -6 }, neck = { p = -12 },
+	root = { dy = 0.10 },
+}
+local WIN_DOWN = pose{
+	shR = { p = 30, r = 92 }, shL = { p = 30, r = -92 },
+	elbR = { p = 55 }, elbL = { p = 55 },
+	waist = { p = 8 }, neck = { p = 4 },
+	root = { dy = -0.10 },
+}
+
+-- took a hit
+local HURT = pose{
+	shR = { p = -34, r = -30 }, shL = { p = -34, r = 30 },
+	elbR = { p = 30 }, elbL = { p = 30 },
+	waist = { p = -18 }, neck = { p = -14 },
+	root = { dz = 0.10 },
+}
+
+-- crouch: a real one - hips down, knees bent, chest over the knees
+local CROUCH = pose{
+	waist = { p = 20 }, neck = { p = -16 },
+	hipR = { p = 44 }, hipL = { p = 44 },
+	kneeR = { p = -92 }, kneeL = { p = -92 },
+	ankR = { p = 44 }, ankL = { p = 44 },
+	shR = { p = 16, r = -10 }, shL = { p = 16, r = 10 },
+	elbR = { p = 46 }, elbL = { p = 46 },
+	root = { dy = -1.20 },
+}
+--// R6 has no knees: tilt the torso and sink a little, never sink far enough
+--// to pull the feet through the floor.
+local CROUCH_R6 = pose{
+	waist = { p = 22 }, neck = { p = -14 },
+	hipR = { p = 8 }, hipL = { p = 8 },
+	shR = { p = 18, r = -12 }, shL = { p = 18, r = 12 },
+	root = { dy = -0.45 },
+}
+
+local CLIPS = {
+	clap = {
+		dur = 0.44, hit = 0.145, hold = 0.045,
+		poses = {
+			{ t = 0.00, pose = NEUTRAL },
+			{ t = 0.075, pose = CLAP_WIND, ease = "outQuad" },
+			{ t = 0.145, pose = CLAP_HIT, ease = "inQuad" },
+			{ t = 0.250, pose = CLAP_HIT },
+			{ t = 0.330, pose = CLAP_SETTLE, ease = "backOut" },
+			{ t = 0.440, pose = NEUTRAL, ease = "outQuad" },
+		},
+	},
+	pulse = {
+		dur = 0.60, hit = 0.215, hold = 0.035,
+		poses = {
+			{ t = 0.00, pose = NEUTRAL },
+			{ t = 0.105, pose = SONAR_CHARGE, ease = "outQuad" },
+			{ t = 0.215, pose = SONAR_PUSH, ease = "inCubic" },
+			{ t = 0.310, pose = SONAR_PUSH },
+			{ t = 0.440, pose = SONAR_CHARGE, ease = "outCubic" },
+			{ t = 0.600, pose = NEUTRAL, ease = "inOutQuad" },
+		},
+	},
+	throw = {
+		dur = 0.52, hit = 0.160, hold = 0.020,
+		poses = {
+			{ t = 0.00, pose = NEUTRAL },
+			{ t = 0.090, pose = THROW_WIND, ease = "outQuad" },
+			{ t = 0.160, pose = THROW_REL, ease = "inCubic" },
+			{ t = 0.250, pose = THROW_FOLLOW, ease = "outQuad" },
+			{ t = 0.380, pose = THROW_FOLLOW },
+			{ t = 0.520, pose = NEUTRAL, ease = "inOutQuad" },
+		},
+	},
+	struggle = {
+		dur = 0.55, hit = 0.10, hold = 0.02,
+		poses = {
+			{ t = 0.00, pose = NEUTRAL },
+			{ t = 0.100, pose = STRUGGLE, ease = "outQuad" },
+			{ t = 0.300, pose = STRUGGLE },
+			{ t = 0.550, pose = NEUTRAL, ease = "inOutQuad" },
+		},
+	},
+	win = {
+		dur = 1.15, hit = 0.16, hold = 0.03,
+		poses = {
+			{ t = 0.00, pose = NEUTRAL },
+			{ t = 0.150, pose = WIN_UP, ease = "backOut" },
+			{ t = 0.330, pose = WIN_DOWN, ease = "inQuad" },
+			{ t = 0.480, pose = WIN_UP, ease = "backOut" },
+			{ t = 0.640, pose = WIN_DOWN, ease = "inQuad" },
+			{ t = 0.860, pose = WIN_DOWN },
+			{ t = 1.150, pose = NEUTRAL, ease = "inOutQuad" },
+		},
+	},
+	hurt = {
+		dur = 0.34, hit = 0.05, hold = 0.02,
+		poses = {
+			{ t = 0.00, pose = NEUTRAL },
+			{ t = 0.050, pose = HURT, ease = "inCubic" },
+			{ t = 0.160, pose = HURT },
+			{ t = 0.340, pose = NEUTRAL, ease = "outQuad" },
+		},
+	},
+}
+
+--// ---------- per character state ----------
+local anims = {}
+
+--// a character with no joints is remembered for a second, not re-scanned
+--// fourteen times a frame
+local noRig = {}
+
+local function stateFor(char)
+	local st = anims[char]
+	if st and st.rig.model == char then return st end
+	local miss = noRig[char]
+	if miss and (os.clock() - miss) < 1 then return nil end
+	local rig = buildRig(char)
+	if not rig then
+		noRig[char] = os.clock()
+		return nil
+	end
+	noRig[char] = nil
+	st = { rig = rig, crouch = 0, crouchWant = false, clip = nil, clipAt = 0, grabbed = false, phase = 0 }
+	anims[char] = st
+	return st
+end
+
+local function localTransform(jr, e)
+	local pitch = (e.p or 0) * (jr.flipP and -1 or 1) * DEG
+	local q = CFrame.fromAxisAngle(jr.axp, pitch)
+		* CFrame.fromAxisAngle(jr.axy, (e.y or 0) * DEG)
+		* CFrame.fromAxisAngle(jr.axr, (e.r or 0) * DEG)
+	local dx, dy, dz = e.dx or 0, e.dy or 0, e.dz or 0
+	if dx ~= 0 or dy ~= 0 or dz ~= 0 then
+		q = CFrame.new(jr.axp * dx + jr.axy * dy + jr.axr * dz) * q
+	end
+	return q
+end
+
+local function applyPose(st, final)
+	local rig = st.rig
+	local combined = {}
+	for key, e in pairs(final) do
+		local realKey = key
+		local jr = rig.joints[realKey]
+		if not jr and rig.alias[key] then
+			realKey = rig.alias[key]
+			jr = rig.joints[realKey]
+		end
+		if jr then
+			local slot = combined[realKey]
+			if not slot then
+				slot = { p = 0, y = 0, r = 0, dx = 0, dy = 0, dz = 0 }
+				combined[realKey] = slot
+			end
+			slot.p = slot.p + (e.p or 0)
+			slot.y = slot.y + (e.y or 0)
+			slot.r = slot.r + (e.r or 0)
+			slot.dx = slot.dx + (e.dx or 0)
+			slot.dy = slot.dy + (e.dy or 0)
+			slot.dz = slot.dz + (e.dz or 0)
+		end
+	end
+
+	local touched = {}
+	for key, e in pairs(combined) do
+		local jr = rig.joints[key]
+		if jr then
+			jr.j.Transform = localTransform(jr, e)
+			touched[key] = true
+		end
+	end
+
+	--// hand the joints we were holding back to the default animator
+	if st.written then
+		for key in pairs(st.written) do
+			if not touched[key] then
+				local jr = rig.joints[key]
+				if jr then jr.j.Transform = CFrame.new() end
+			end
+		end
+	end
+	st.written = touched
+end
+
+local watcherModel = nil
+
+local function currentWatcher()
+	if watcherModel and watcherModel.Parent then return watcherModel end
+	watcherModel = Workspace:FindFirstChild("TheWatcher")
+	return watcherModel
+end
+
+local function updateChar(char, now, dt)
+	local st = stateFor(char)
+	if not st then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
+		if st.written then
+			for key in pairs(st.written) do
+				local jr = st.rig.joints[key]
+				if jr then jr.j.Transform = CFrame.new() end
+			end
+			st.written = nil
+		end
+		st.clip = nil
+		return
+	end
+
+	--// crouch eases in and out; snapping it looks like a bug, not a stance
+	local want = st.crouchWant and 1 or 0
+	st.crouch = st.crouch + (want - st.crouch) * math.min(1, dt * 12)
+	if st.crouch < 0.01 then st.crouch = 0 end
+
+	local final = {}
+
+	if st.crouch > 0 then
+		merge(final, st.rig.r6 and CROUCH_R6 or CROUCH, st.crouch)
+		local rootPart = char:FindFirstChild("HumanoidRootPart")
+		local vel = rootPart and rootPart.AssemblyLinearVelocity
+		local speed = 0
+		if vel then
+			speed = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
+		end
+		if speed > 1.5 then
+			st.phase = st.phase + dt * (3.4 + speed * 0.42)
+			local s = math.sin(st.phase)
+			merge(final, {
+				hipR = { p = s * 20 }, hipL = { p = -s * 20 },
+				kneeR = { p = -math.abs(s) * 16 }, kneeL = { p = -math.abs(s) * 16 },
+				root = { dy = math.abs(s) * 0.10 },
+			}, st.crouch)
+		end
+	end
+
+	if st.clip then
+		local t = now - st.clipAt
+		if t >= st.clip.dur then
+			st.clip = nil
+		else
+			merge(final, sampleClip(st.clip, t), 1)
+		end
+	end
+
+	--// you cannot help but look at the thing that hunts you: the neck eases
+	--// toward it inside 46 studs and lets go the moment it is out of sight
+	if char == player.Character and not st.clip then
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		local wm = currentWatcher()
+		local wt = wm and wm:FindFirstChild("Torso")
+		local wantYaw, wantPitch = 0, 0
+		if hrp and wt then
+			local d = wt.Position - hrp.Position
+			local dist = d.Magnitude
+			if dist > 0.1 and dist < 46 then
+				local rel = hrp.CFrame:VectorToObjectSpace(d)
+				local flat = math.sqrt(rel.X * rel.X + rel.Z * rel.Z)
+				wantYaw = math.clamp(-math.deg(math.atan2(rel.X, -rel.Z)), -60, 60)
+				wantPitch = math.clamp(math.deg(math.atan2(rel.Y, math.max(flat, 0.1))), -24, 24)
+			end
+		end
+		st.headYaw = (st.headYaw or 0) + (wantYaw - (st.headYaw or 0)) * math.min(1, dt * 7)
+		st.headPitch = (st.headPitch or 0) + (wantPitch - (st.headPitch or 0)) * math.min(1, dt * 7)
+		if math.abs(st.headYaw) > 0.6 or math.abs(st.headPitch) > 0.6 then
+			merge(final, { neck = { y = st.headYaw, p = -st.headPitch } }, 1)
+		end
+	end
+
+	if st.grabbed then
+		local shake = math.sin(now * 26) * 3.5
+		merge(final, STRUGGLE, 0.85)
+		merge(final, { shR = { p = shake }, shL = { p = -shake }, waist = { r = shake * 0.7 } }, 1)
+	end
+
+	applyPose(st, final)
+end
+
+local nextSweep = 0
+
+local function updateAll(now, dt)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local char = plr.Character
+		if char then
+			updateChar(char, now, dt)
+		end
+	end
+	--// drop rigs for characters that no longer exist
+	if now >= nextSweep then
+		nextSweep = now + 10
+		for model in pairs(anims) do
+			if model.Parent == nil then anims[model] = nil end
+		end
+		for model in pairs(noRig) do
+			if model.Parent == nil then noRig[model] = nil end
+		end
+	end
+end
+
+--// ---------- triggers ----------
+local function playClip(char, name, force)
+	if not char then return false end
+	local clip = CLIPS[name]
+	if not clip then return false end
+	local st = stateFor(char)
+	if not st then return false end
+	if not force and st.clip == clip and (os.clock() - st.clipAt) < clip.dur * 0.6 then
+		return false
+	end
+	st.clip = clip
+	st.clipAt = os.clock()
+	return true
+end
+
+--// the server tells us where an ability fired, not who fired it: the body
+--// standing on that spot is the one that did it.
+local function charNear(pos, maxDist)
+	if typeof(pos) ~= "Vector3" then return nil end
+	local best, bestDist = nil, maxDist
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local char = plr.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			local d = (hrp.Position - pos).Magnitude
+			if d < bestDist then
+				best, bestDist = char, d
+			end
+		end
+	end
+	return best
+end
+
+local function impactTick(dt)
+	updateAll(os.clock(), math.min(dt or 0.016, 0.1))
+end
+
+RunService.Stepped:Connect(function(_, dt)
+	impactTick(dt)
+end)
+
+--// ---------- action hooks ----------
+local ActionEvent = player:WaitForChild("PlayerGui"):WaitForChild("EchoActionEvent", 30)
+if ActionEvent then
+	ActionEvent.Event:Connect(function(kind, value)
+		local char = player.Character
+		if not char then return end
+		if kind == "Clap" then
+			if playClip(char, "clap") then
+				--// the contact frame, exactly: a whisper of shake + a FOV kick
+				task.delay(0.145, function()
+					if camera then
+						shakeCamera(1.3, 0.13)
+					end
+					playSfx("hit", nil, 0.8)
+				end)
+			end
+		elseif kind == "Pulse" then
+			playClip(char, "pulse")
+		elseif kind == "Decoy" then
+			playClip(char, "throw")
+		elseif kind == "Crouch" then
+			local st = stateFor(char)
+			if st then st.crouchWant = value and true or false end
+		elseif kind == "Grabbed" then
+			local st = stateFor(char)
+			if st then st.grabbed = value and true or false end
+		elseif kind == "Struggle" then
+			playClip(char, "struggle", true)
+		elseif kind == "Win" then
+			playClip(char, "win", true)
+		end
+	end)
+end
+
+--// everyone else's body: the same clips, started from the replicated event
+ClapWaveEvent.OnClientEvent:Connect(function(points)
+	if type(points) ~= "table" or not points[1] then return end
+	local who = charNear(points[1], 6)
+	if who then playClip(who, "clap") end
+end)
+
+EchoRevealEvent.OnClientEvent:Connect(function(pos)
+	local who = charNear(pos, 6)
+	if who then playClip(who, "pulse") end
+end)
+
+NoiseEvent.OnClientEvent:Connect(function(kind, pos)
+	if kind == "DECOY" then
+		local who = charNear(pos, 6)
+		if who then playClip(who, "throw") end
+	end
+end)
+
+KnockbackEvent.OnClientEvent:Connect(function()
+	local char = player.Character
+	if char then playClip(char, "hurt", true) end
+end)
+
+if GrabEvent then
+	GrabEvent.OnClientEvent:Connect(function(kind)
+		local char = player.Character
+		local st = char and stateFor(char)
+		if not st then return end
+		if kind == "Start" then
+			st.grabbed = true
+		else
+			st.grabbed = false
+		end
+	end)
+end
+
 print("[EchoEffects] loaded")

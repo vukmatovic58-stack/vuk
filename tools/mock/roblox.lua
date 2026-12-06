@@ -115,29 +115,110 @@ local UD2 = {}
 UD2.__index = UD2
 
 local CF = {}
+local cframe
+
+--// real 3x3 rotation math: procedural animation is only testable if the
+--// mock composes rotations the way the engine does.
+local function matI() return { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } } end
+local function matMul(a, b)
+	local out = { {}, {}, {} }
+	for i = 1, 3 do
+		for j = 1, 3 do
+			out[i][j] = a[i][1] * b[1][j] + a[i][2] * b[2][j] + a[i][3] * b[3][j]
+		end
+	end
+	return out
+end
+local function matT(a)
+	return { { a[1][1], a[2][1], a[3][1] }, { a[1][2], a[2][2], a[3][2] }, { a[1][3], a[2][3], a[3][3] } }
+end
+local function matV(m, x, y, z)
+	return {
+		m[1][1] * x + m[1][2] * y + m[1][3] * z,
+		m[2][1] * x + m[2][2] * y + m[2][3] * z,
+		m[3][1] * x + m[3][2] * y + m[3][3] * z,
+	}
+end
+local function matCol(m, j) return vec(m[1][j], m[2][j], m[3][j]) end
+local function matRX(a)
+	local c, s = math.cos(a), math.sin(a)
+	return { { 1, 0, 0 }, { 0, c, -s }, { 0, s, c } }
+end
+local function matRY(a)
+	local c, s = math.cos(a), math.sin(a)
+	return { { c, 0, s }, { 0, 1, 0 }, { -s, 0, c } }
+end
+local function matRZ(a)
+	local c, s = math.cos(a), math.sin(a)
+	return { { c, -s, 0 }, { s, c, 0 }, { 0, 0, 1 } }
+end
+
 CF.__index = function(t, k)
 	if k == "Position" or k == "p" then return t.__pos end
-	if k == "LookVector" then return t.__look end
+	if k == "LookVector" then
+		local z = matCol(t.__m, 3)
+		return vec(-z.X, -z.Y, -z.Z)
+	end
 	if k == "X" then return t.__pos.X end
 	if k == "Y" then return t.__pos.Y end
 	if k == "Z" then return t.__pos.Z end
-	if k == "Inverse" then return t end
+	if k == "XVector" or k == "RightVector" then return matCol(t.__m, 1) end
+	if k == "YVector" or k == "UpVector" then return matCol(t.__m, 2) end
+	if k == "ZVector" then return matCol(t.__m, 3) end
+	if k == "Rotation" then return cframe(vec(0, 0, 0), t.__m) end
+	if k == "Inverse" then
+		return function(a)
+			local mt = matT(a.__m)
+			local v = matV(mt, -a.__pos.X, -a.__pos.Y, -a.__pos.Z)
+			return cframe(vec(v[1], v[2], v[3]), mt)
+		end
+	end
+	if k == "Lerp" then
+		return function(a, b, alpha)
+			local p = vec(a.__pos.X + (b.__pos.X - a.__pos.X) * alpha,
+				a.__pos.Y + (b.__pos.Y - a.__pos.Y) * alpha,
+				a.__pos.Z + (b.__pos.Z - a.__pos.Z) * alpha)
+			return cframe(p, a.__m)
+		end
+	end
+	if k == "ToObjectSpace" then
+		return function(a, b) return (a:Inverse() * b) end
+	end
+	if k == "VectorToObjectSpace" then
+		return function(a, v)
+			local x = matV(matT(a.__m), v.X, v.Y, v.Z)
+			return vec(x[1], x[2], x[3])
+		end
+	end
 	return nil
 end
+
 CF.__mul = function(a, b)
 	if getmetatable(b) == CF then
-		local p = vec(a.__pos.X + b.__pos.X, a.__pos.Y + b.__pos.Y, a.__pos.Z + b.__pos.Z)
-		return setmetatable({ __pos = p, __look = b.__look }, CF)
+		local p = matV(a.__m, b.__pos.X, b.__pos.Y, b.__pos.Z)
+		return cframe(vec(a.__pos.X + p[1], a.__pos.Y + p[2], a.__pos.Z + p[3]), matMul(a.__m, b.__m))
 	end
 	if getmetatable(b) == V3 then
-		return vec(a.__pos.X + b.X, a.__pos.Y + b.Y, a.__pos.Z + b.Z)
+		local p = matV(a.__m, b.X, b.Y, b.Z)
+		return vec(a.__pos.X + p[1], a.__pos.Y + p[2], a.__pos.Z + p[3])
 	end
 	return a
 end
 
-local function cframe(pos, look)
-	pos = pos or vec(0, 0, 0)
-	return setmetatable({ __pos = pos, __look = look or vec(0, 0, -1) }, CF)
+CF.__sub = function(a, b)
+	if getmetatable(b) == V3 then return cframe(vec(0, 0, 0), a.__m) end
+	return a
+end
+
+CF.__add = function(a, b)
+	if getmetatable(b) == V3 then
+		return cframe(vec(a.__pos.X + b.X, a.__pos.Y + b.Y, a.__pos.Z + b.Z), a.__m)
+	end
+	return a
+end
+
+function cframe(pos, m)
+	return setmetatable({ __pos = pos or vec(0, 0, 0), __m = m or matI() }, CF)
 end
 
 local C3 = {}
@@ -390,6 +471,10 @@ local function logRemote(kind, name, args)
 	if #M.log >= LOG_MAX then return end
 	table.insert(M.log, { kind = kind, name = name, arg1 = args[1], arg2 = args[2], arg3 = args[3] })
 end
+function METHODS:Fire(...)
+	local p = rawget(self, "__props")
+	if p.__bindSignal then p.__bindSignal:Fire(...) else logRemote("bind", self.Name, table.pack(...)) end
+end
 function METHODS:FireClient(plr, ...) logRemote("client", self.Name, table.pack(...)) end
 function METHODS:FireAllClients(...) logRemote("all", self.Name, table.pack(...)) end
 function METHODS:FireServer(...) logRemote("server", self.Name, table.pack(...)) end
@@ -399,6 +484,12 @@ instMt.__index = function(t, k)
 	if m then return m end
 	local s = rawget(t, "__signals")[k]
 	if s then return s end
+	if k == "Event" then
+		--// BindableEvent.Event
+		local p = rawget(t, "__props")
+		if not p.__bindSignal then p.__bindSignal = Signal.new("Bindable") end
+		return p.__bindSignal
+	end
 	local props = rawget(t, "__props")
 	if props[k] ~= nil then return props[k] end
 	if k == "Parent" then return rawget(t, "__parent") end
@@ -599,18 +690,67 @@ env.UDim2 = {
 	fromScale = function(a, b) return env.UDim2.new(a, 0, b, 0) end,
 	fromOffset = function(a, b) return env.UDim2.new(0, a, 0, b) end,
 }
+local function axesFromLook(look, up)
+	up = up or vec(0, 1, 0)
+	local dir = look
+	if dir.Magnitude < 1e-9 then dir = vec(0, 0, -1) end
+	local zAxis = -dir.Unit
+	local xAxis = up:Cross(zAxis)
+	if xAxis.Magnitude < 1e-6 then
+		xAxis = vec(1, 0, 0)
+	else
+		xAxis = xAxis.Unit
+	end
+	local yAxis = zAxis:Cross(xAxis)
+	return {
+		{ xAxis.X, yAxis.X, zAxis.X },
+		{ xAxis.Y, yAxis.Y, zAxis.Y },
+		{ xAxis.Z, yAxis.Z, zAxis.Z },
+	}
+end
+
 env.CFrame = {
-	new = function(a, b)
-		if getmetatable(a) == V3 then return cframe(a, nil) end
-		return cframe(vec(a or 0, b or 0, 0))
+	new = function(a, b, c, ...)
+		if getmetatable(a) == V3 then
+			if getmetatable(b) == V3 then
+				return cframe(a, axesFromLook(b))
+			end
+			return cframe(a)
+		end
+		if type(a) == "number" then
+			local extra = select("#", ...)
+			if extra >= 9 then
+				local r = { ... }
+				return cframe(vec(a, b or 0, c or 0), {
+					{ r[1], r[2], r[3] },
+					{ r[4], r[5], r[6] },
+					{ r[7], r[8], r[9] },
+				})
+			end
+			return cframe(vec(a, b or 0, c or 0))
+		end
+		return cframe()
 	end,
-	lookAt = function(pos, target)
-		local d = (target or vec(0, 0, -1)) - pos
-		return cframe(pos, d.Unit)
+	lookAt = function(pos, target, up)
+		return cframe(pos, axesFromLook((target or vec(0, 0, -1)) - pos, up))
 	end,
-	Angles = function() return cframe() end,
-	fromEulerAnglesXYZ = function() return cframe() end,
-	fromAxisAngle = function() return cframe() end,
+	Angles = function(x, y, z)
+		return cframe(nil, matMul(matMul(matRX(x or 0), matRY(y or 0)), matRZ(z or 0)))
+	end,
+	fromEulerAnglesXYZ = function(x, y, z)
+		return cframe(nil, matMul(matMul(matRX(x or 0), matRY(y or 0)), matRZ(z or 0)))
+	end,
+	fromAxisAngle = function(v, r)
+		local u = (v or vec(0, 1, 0)).Unit
+		local x, y, z = u.X, u.Y, u.Z
+		local co, si = math.cos(r or 0), math.sin(r or 0)
+		local k = 1 - co
+		return cframe(nil, {
+			{ co + x * x * k, x * y * k - z * si, x * z * k + y * si },
+			{ y * x * k + z * si, co + y * y * k, y * z * k - x * si },
+			{ z * x * k - y * si, z * y * k + x * si, co + z * z * k },
+		})
+	end,
 	identity = cframe(),
 }
 env.TweenInfo = { new = function(t, s, d) return { Time = t, Style = s, Direction = d } end }
@@ -689,6 +829,7 @@ if not string.split then
 	end
 end
 math.noise = function() return 0 end
+math.atan2 = function(y, x) return math.atan(y or 0, x or 0) end
 math.clamp = function(v, a, b) return math.max(a, math.min(b, v)) end
 math.round = function(v) return math.floor(v + 0.5) end
 math.sign = function(v) return v > 0 and 1 or (v < 0 and -1 or 0) end
