@@ -998,6 +998,16 @@ local HURT = pose{
 }
 
 -- crouch: a real one - hips down, knees bent, chest over the knees
+--// defeat: the body gives out and sags instead of snapping back to a T-pose
+local LOST = pose{
+	waist = { p = 24 }, neck = { p = 22 },
+	shR = { p = -16, r = -12 }, shL = { p = -16, r = 12 },
+	elbR = { p = 30 }, elbL = { p = 30 },
+	hipR = { p = 14 }, hipL = { p = 14 },
+	kneeR = { p = -22 }, kneeL = { p = -22 },
+	root = { dy = -0.62, dz = 0.05 },
+}
+
 local CROUCH = pose{
 	waist = { p = 20 }, neck = { p = -16 },
 	hipR = { p = 44 }, hipL = { p = 44 },
@@ -1078,6 +1088,16 @@ local CLIPS = {
 			{ t = 0.050, pose = HURT, ease = "inCubic" },
 			{ t = 0.160, pose = HURT },
 			{ t = 0.340, pose = NEUTRAL, ease = "outQuad" },
+		},
+	},
+	lost = {
+		dur = 1.60, hit = 0.08, hold = 0.02,
+		poses = {
+			{ t = 0.000, pose = NEUTRAL },
+			{ t = 0.120, pose = HURT, ease = "inCubic" },
+			{ t = 0.420, pose = LOST, ease = "outQuad" },
+			{ t = 1.250, pose = LOST },
+			{ t = 1.600, pose = NEUTRAL, ease = "inOutQuad" },
 		},
 	},
 }
@@ -1441,6 +1461,9 @@ if ActionEvent then
 			playClip(char, "struggle", true)
 		elseif kind == "Win" then
 			playClip(char, "win", true)
+		elseif kind == "Lost" then
+			--// EchoClient has always sent "Lost" and nothing ever answered it
+			playClip(char, "lost", true)
 		end
 	end)
 end

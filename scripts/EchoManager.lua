@@ -726,6 +726,21 @@ end
 local fakeDebounce = {}
 
 -- a player who touches a fake beacon is slung back to a spawn point
+--// a touched part can belong to a tool, an accessory model or a seat before it
+--// reaches the character, so climb the whole chain instead of grabbing the
+--// first Model ancestor and hoping it is the body
+local function playerFromHit(hit)
+	local node = hit
+	while node and node ~= Workspace do
+		if node:IsA("Model") then
+			local plr = Players:GetPlayerFromCharacter(node)
+			if plr then return plr end
+		end
+		node = node.Parent
+	end
+	return nil
+end
+
 local function wrongBeaconHit(p)
 	local pts = spawnPointsForRound()
 	local sp = pts[math.random(1, #pts)]
@@ -741,8 +756,7 @@ local function spawnFakeCheckpoints()
 		local fl = Instance.new("PointLight")
 		fl.Color, fl.Range, fl.Brightness, fl.Enabled, fl.Parent = cpCol, 9, 0.3, false, fake
 		fake.Touched:Connect(function(hit)
-			local m = hit:FindFirstAncestorOfClass("Model")
-			local p = m and Players:GetPlayerFromCharacter(m)
+			local p = playerFromHit(hit)
 			if not p or not activePlayers[p] then return end
 			if fakeDebounce[p] and os.clock() - fakeDebounce[p] < 2.0 then return end
 			fakeDebounce[p] = os.clock()
@@ -766,8 +780,7 @@ local function spawnBeacon()
 	bl.Color, bl.Range, bl.Brightness, bl.Enabled, bl.Parent = cpCol, 9, 0.3, false, beacon
 	beacon.Touched:Connect(function(hit)
 		if not roundActive or roundWinner or beaconHolder or suddenDeath then return end
-		local model = hit:FindFirstAncestorOfClass("Model")
-		local plr = model and Players:GetPlayerFromCharacter(model)
+		local plr = playerFromHit(hit)
 		if not plr or not activePlayers[plr] then return end
 		setBeaconHolder(plr)
 		PopupEvent:FireAllClients(plr.Name .. " HAS THE BEACON! 20s TO STEAL!")
@@ -862,8 +875,7 @@ local function spawnCoinShower()
 		local claimed = false
 		probe.Touched:Connect(function(hit)
 			if claimed or not model.Parent then return end
-			local m = hit:FindFirstAncestorOfClass("Model")
-			local p = m and Players:GetPlayerFromCharacter(m)
+			local p = playerFromHit(hit)
 			if not p or not activePlayers[p] then return end
 			claimed = true
 			local worth = COIN_PICKUP_VALUE
@@ -1120,7 +1132,12 @@ local function finishGrab(plr, escaped, push)
 		watcherStage = "wander"
 		watcherTarget = roamPoint()
 		stageUntil = os.clock() + math.random(10, 16)
-		watcherPos = watcherPos - (push or Vector3.new(0, 0, -1)) * 12
+		--// the recoil used to move the watch point blind: it could land inside
+		--// cover and the next path would snap the body straight through a wall
+		local back = watcherPos - (push or Vector3.new(0, 0, -1)) * 12
+		local bhx, bz1, bz2 = arenaBounds()
+		back = Vector3.new(math.clamp(back.X, -bhx + 6, bhx - 6), 5, math.clamp(back.Z, bz1 + 6, bz2 - 6))
+		if pointIsClear(back.X, back.Z, 2) then watcherPos = back end
 		watcherSound(0.3, 1.4, 160)
 	else
 		PopupEvent:FireAllClients(plr.Name .. " COULDN'T BREAK FREE!")
@@ -1506,6 +1523,7 @@ Players.PlayerRemoving:Connect(function(player)
 	noiseLevel[player] = nil
 	crouchState[player] = nil
 	ghosts[player] = nil
+	ghostCooldown[player] = nil
 	lastDamager[player] = nil
 	sonarUses[player] = nil
 	decoysLeft[player] = nil
@@ -1774,6 +1792,14 @@ task.spawn(function()
 	if #Players:GetPlayers() == 0 then Players.PlayerAdded:Wait() task.wait(0.5) end
 
 	while true do
+		--// with an empty server this loop used to open and close a round every
+		--// second forever: events spammed, coins showered, CPU burned, and the
+		--// round counter climbed while nobody was there to play it
+		while #Players:GetPlayers() == 0 do
+			Players.PlayerAdded:Wait()
+			task.wait(0.5)
+		end
+
 		--// -------- intermission / lobby --------
 		roundActive = false
 		roundWinner = nil

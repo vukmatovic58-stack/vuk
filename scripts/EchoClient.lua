@@ -1116,7 +1116,9 @@ local setShop
 ShopEvent.OnClientEvent:Connect(function(upg)
 	if upg == "__open" then
 		uiSound(1.05)
-		setShop(true)
+		--// setShop is assigned further down the file; a prompt fired during the
+		--// first frames used to hit a nil call and kill this whole connection
+		if setShop then setShop(true) end
 		return
 	end
 	if type(upg) ~= "table" then return end
@@ -1226,12 +1228,23 @@ RoundStateEvent.OnClientEvent:Connect(function(phase, timeLeft, msg, beaconRem, 
 		abilityBar.Visible = false
 		ghostPanel.Visible = false
 		spectateBar.Visible = false
-		--// the body layer needs to know it was YOU who came out alive
+		--// the body layer needs to know it was YOU who came out alive.
+		--// NOBODY is tested first and the name is matched as a whole word: a
+		--// player called "IT" or "OUT" used to match inside that sentence and
+		--// get a victory pose for a round nobody survived.
 		local text = string.upper(tostring(msg or ""))
-		if string.find(text, string.upper(player.Name), 1, true) or string.find(text, "YOU ", 1, true) then
-			action("Win")
-		elseif string.find(text, "NOBODY MADE IT OUT", 1, true) then
+		local myName = string.upper(player.Name)
+		local nameHit = false
+		for word in string.gmatch(text, "[%u%d_]+") do
+			if word == myName then
+				nameHit = true
+				break
+			end
+		end
+		if string.find(text, "NOBODY MADE IT OUT", 1, true) then
 			action("Lost")
+		elseif nameHit or string.find(text, "YOU ", 1, true) then
+			action("Win")
 		end
 		if state.spectating then
 			stopSpectating()
@@ -1644,11 +1657,15 @@ end)
 
 UserInputService.JumpRequest:Connect(function()
 	if not state.upgrades.DoubleJump or not state.inRound then return end
-	if jumpsUsed >= 1 then return end
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not hum or not root or hum.Health <= 0 then return end
+	--// the ground jump fires this event too.  counting it as the air jump made
+	--// DOUBLE JUMP silently replace the normal jump and never grant a second one
+	local hState = hum:GetState()
+	if hState ~= Enum.HumanoidStateType.Freefall and hState ~= Enum.HumanoidStateType.Jumping then return end
+	if jumpsUsed >= 1 then return end
 	jumpsUsed = jumpsUsed + 1
 	local vel = root.AssemblyLinearVelocity
 	root.AssemblyLinearVelocity = Vector3.new(vel.X, 52, vel.Z)
