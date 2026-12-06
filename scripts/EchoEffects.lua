@@ -24,6 +24,7 @@ local NoiseEvent = ReplicatedStorage:WaitForChild("NoiseEvent")
 local ClapWaveEvent = ReplicatedStorage:WaitForChild("ClapWaveEvent")
 local FinaleEvent = ReplicatedStorage:WaitForChild("FinaleEvent")
 local PopupEvent = ReplicatedStorage:WaitForChild("PopupEvent")
+local GrabEvent = ReplicatedStorage:WaitForChild("GrabEvent", 20)
 
 local SOUNDS = {
 	ping = "rbxasset://sounds/electronicpingshort.wav",
