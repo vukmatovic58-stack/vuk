@@ -607,7 +607,7 @@ end)
 
 local SFX = {
 	sonar = { id = "rbxasset://sounds/electronicpingshort.wav", vol = 0.90, pitch = 0.85, dist = 260 },
-	clap = { id = "rbxasset://sounds/swoosh.wav", vol = 1.15, pitch = 1.25, dist = 220 },
+	clap = { id = "rbxasset://sounds/swoosh.wav", vol = 0.70, pitch = 1.25, dist = 220 },
 	hit = { id = "rbxasset://sounds/snap.mp3", vol = 0.95, pitch = 1.00, dist = 170 },
 	kill = { id = "rbxasset://sounds/uuhhh.mp3", vol = 1.00, pitch = 0.90, dist = 240 },
 	coin = { id = "rbxasset://sounds/electronicpingshort.wav", vol = 0.55, pitch = 1.70, dist = 0 },
@@ -620,7 +620,7 @@ local SFX = {
 	tick = { id = "rbxasset://sounds/electronicpingshort.wav", vol = 0.55, pitch = 1.40, dist = 0 },
 	win = { id = "rbxasset://sounds/bass.wav", vol = 1.30, pitch = 1.40, dist = 0 },
 	lose = { id = "rbxasset://sounds/uuhhh.mp3", vol = 1.10, pitch = 0.60, dist = 0 },
-	boom = { id = "rbxasset://sounds/impact_water.mp3", vol = 2.00, pitch = 0.45, dist = 0 },
+	boom = { id = "rbxasset://sounds/impact_water.mp3", vol = 0.80, pitch = 0.45, dist = 0 },
 	growl = { id = "rbxasset://sounds/uuhhh.mp3", vol = 1.20, pitch = 0.45, dist = 240 },
 	creak2 = { id = "rbxassetid://9114052162", vol = 0.85, pitch = 0.95, dist = 170 },
 }
@@ -703,8 +703,8 @@ end)
 --// a shockwave that whooshes and a body that takes the hit
 ClapWaveEvent.OnClientEvent:Connect(function(points)
 	if type(points) == "table" and points[1] then
-		playSfx("clap", points[1], 1.1)
-		playSfx("boom", points[1], 0.75)
+		playSfx("clap", points[1], 0.9)
+		playSfx("boom", points[1], 0.55)
 	end
 end)
 KnockbackEvent.OnClientEvent:Connect(function()
@@ -722,7 +722,8 @@ end)
 
 FinaleEvent.OnClientEvent:Connect(function(kind)
 	if kind == "DETONATION" then
-		playSfx("boom")
+		--// the finale keeps its punch even with the clap turned down
+		playSfx("boom", nil, 1.6)
 	end
 end)
 
@@ -1595,7 +1596,7 @@ if ActionEvent then
 					if camera then
 						shakeCamera(1.3, 0.13)
 					end
-					playSfx("hit", nil, 0.8)
+					playSfx("hit", nil, 0.5)
 				end)
 			end
 		elseif kind == "Pulse" then
