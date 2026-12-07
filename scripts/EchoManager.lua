@@ -48,21 +48,21 @@ local KILL_REWARD = 25
 local WIN_REWARD = 50
 
 local UPGRADES = {
-	LongerSonar = { price = 200, name = "LONGER SONAR", desc = "Reveal lasts 4.5s" },
+	LongSight = { price = 200, name = "LONG SIGHT", desc = "The clap reveal lasts 2s longer" },
 	DoubleJump = { price = 300, name = "DOUBLE JUMP", desc = "Jump again in mid-air" },
-	WideBand = { price = 400, name = "WIDE BAND", desc = "Sonar reaches 92 studs" },
+	DoorSense = { price = 400, name = "DOOR SENSE", desc = "Doors stay shut 16s instead of 9s" },
 	SilentSoles = { price = 160, name = "SILENT SOLES", desc = "No prints, half noise" },
 	SwiftFeet = { price = 300, name = "SWIFT FEET", desc = "+15% walk speed" },
 	RichVein = { price = 180, name = "RICH VEIN", desc = "Coins are worth double" },
-	CoolHead = { price = 320, name = "COOL HEAD", desc = "Sonar every 7s" },
+	SteadyNerves = { price = 320, name = "STEADY NERVES", desc = "Doors you slam never alert the thing" },
 	IronSkin = { price = 350, name = "IRON SKIN", desc = "130 max health" },
 }
-local UPGRADE_ORDER = { "LongerSonar", "DoubleJump", "WideBand", "SilentSoles", "SwiftFeet", "RichVein", "CoolHead", "IronSkin" }
+local UPGRADE_ORDER = { "LongSight", "DoubleJump", "DoorSense", "SilentSoles", "SwiftFeet", "RichVein", "SteadyNerves", "IronSkin" }
 
 local MODIFIERS = {
 	{ id = "NONE", name = "NORMAL NIGHT", desc = "Standard rules." },
 	{ id = "FOG", name = "FOG BANK", desc = "Visibility crushed. Listen." },
-	{ id = "ONE_SONAR", name = "ONE SONAR", desc = "A single ping each." },
+	{ id = "THIN_FLOOR", name = "THIN FLOOR", desc = "Every step is twice as loud." },
 	{ id = "SPEED", name = "FRENZY", desc = "Fast legs, short round." },
 	{ id = "BLACKOUT", name = "BLACKOUT", desc = "Absolutely no light." },
 	{ id = "TINY", name = "TIGHT ARENA", desc = "The house folds inward." },
@@ -75,6 +75,7 @@ local ghosts = {}
 local ownedUpgrades = {}
 local inTutorial = {}
 local lastPulse, lastClap = {}, {}
+local clapsUsed = {}
 local sonarUses = {}
 local noiseLevel, crouchState, lastNoisePing = {}, {}, {}
 local grabActive, grabOwner = {}, nil
@@ -129,6 +130,7 @@ local RANK = {
 }
 
 local SANCT = {}
+local GATE = { list = {}, smashAt = {} }
 
 --// ---------- world pieces built by EchoWorld ----------
 local lobby = Workspace:WaitForChild("Lobby", 30)
@@ -292,7 +294,8 @@ local watcherPos = Vector3.new(0, 5, -160)
 local watcherTarget = Vector3.new(0, 5, -320)
 local watcherLastHit = {}
 
-local STAGE_SPEED = { sleep = 0, wander = 4.6, investigate = 7.4, hunt = 11.0, grab = 0 }
+--// it is not a wandering prop any more: on a scent it is faster than you are
+local STAGE_SPEED = { sleep = 0, wander = 5.4, investigate = 9.6, hunt = 15.6, grab = 0 }
 local watcherStage = "sleep"
 local stageUntil = 0
 local nextSearch = 0
@@ -670,12 +673,13 @@ local function hearNoise(pos, strength)
 	local now = os.clock()
 	if watcherStage == "wander" then
 		watcherStage = "investigate"
-		stageUntil = now + 7
+		stageUntil = now + 9
 	end
-	if dist <= reach * 0.4 and now - watcherGrowlAt > 2.5 then
+	if dist <= reach * 0.55 and now - watcherGrowlAt > 2.0 then
 		watcherGrowlAt = now
 		watcherStage = "hunt"
-		stageUntil = now + 6
+		--// a long chase, not a two second jog: it keeps your scent for 8s
+		stageUntil = now + 8
 	end
 end
 
@@ -1107,6 +1111,7 @@ local function resetPlayerRoundState(plr)
 	noiseLevel[plr] = 0
 	crouchState[plr] = false
 	sonarUses[plr] = 0
+	clapsUsed[plr] = nil
 	lastNoisePing[plr] = nil
 end
 
@@ -1132,6 +1137,14 @@ local function beginRound()
 		arenaScale = 0.58
 	end
 	pcall(function() arena:ScaleTo(arenaScale) end)
+	GATE.init()
+	for _, g in ipairs(GATE.list) do
+		g.part.Position = Vector3.new(g.part.Position.X, g.openY, g.part.Position.Z)
+		g.part.CanCollide = false
+		g.closed = false
+		g.openAt = 0
+	end
+	table.clear(clapsUsed)
 
 	ModifierEvent:FireAllClients(currentModifier.id, currentModifier.name, currentModifier.desc)
 
@@ -1263,6 +1276,7 @@ local function endRound(winner, reason)
 	for plr in pairs(activePlayers) do
 		plr:SetAttribute("InRound", false)
 		plr:SetAttribute("InSanctuary", false)
+		plr:SetAttribute("NearDoor", false)
 		--// the long game: even a lost night moved the rank forward
 		if plr == winner then
 			RANK.award(plr, 150, "WIN")
@@ -1320,6 +1334,80 @@ local function watcherSound(pitch, vol, range)
 	snd.Parent = host
 	snd:Play()
 	game:GetService("Debris"):AddItem(snd, 5)
+end
+
+--// ===================================================================
+--//  THE DOORS
+--//  Three iron shutters, one in each gap of the long walls.  Shutting one
+--//  stops whatever is chasing you for a few seconds - and stops whoever is
+--//  behind you just the same.  That is the whole idea of it.
+--// ===================================================================
+
+function GATE.init()
+	table.clear(GATE.list)
+	table.clear(GATE.smashAt)
+	for _, part in ipairs(arena:GetChildren()) do
+		if part:IsA("BasePart") and string.sub(part.Name, 1, 5) == "Gate_" then
+			table.insert(GATE.list, {
+				part = part,
+				closedY = part.Position.Y,
+				openY = part.Position.Y + 23,
+				closed = false,
+				openAt = 0,
+			})
+			part.CanCollide = false
+		end
+	end
+end
+
+function GATE.set(g, shut)
+	if g.closed == shut then return end
+	g.closed = shut
+	local p = g.part
+	--// the shutter is set, not tweened: a door that is solid but still drawn
+	--// up in the ceiling is worse than no door at all.
+	p.Position = Vector3.new(p.Position.X, shut and g.closedY or g.openY, p.Position.Z)
+	p.CanCollide = shut
+	if not shut then g.openAt = 0 end
+end
+
+function GATE.nearest(pos, range)
+	local best, bestD = nil, range or 14
+	for _, g in ipairs(GATE.list) do
+		local p = g.part.Position
+		local d = math.sqrt((p.X - pos.X) * (p.X - pos.X) + (p.Z - pos.Z) * (p.Z - pos.Z))
+		if d < bestD then best, bestD = g, d end
+	end
+	return best
+end
+
+function GATE.tick(now)
+	for _, g in ipairs(GATE.list) do
+		if g.closed and g.openAt > 0 and now > g.openAt then
+			GATE.set(g, false)
+			PopupEvent:FireAllClients("A DOOR SLIDES OPEN")
+		end
+		--// it cannot open a door. It goes through them.
+		if g.closed and watcherActive then
+			local p = g.part.Position
+			local dx, dz = p.X - watcherPos.X, p.Z - watcherPos.Z
+			local d = math.sqrt(dx * dx + dz * dz)
+			if d < 14 and (watcherStage == "hunt" or watcherStage == "investigate") then
+				if GATE.smashAt[g] == nil then
+					GATE.smashAt[g] = now
+					PopupEvent:FireAllClients("IT IS TEARING AT THE DOOR")
+					watcherSound(0.32, 1.6, 190)
+				elseif now - GATE.smashAt[g] > 4 then
+					GATE.smashAt[g] = nil
+					GATE.set(g, false)
+					PopupEvent:FireAllClients("IT SMASHED THE DOOR OPEN")
+					watcherSound(0.26, 2.0, 220)
+				end
+			else
+				GATE.smashAt[g] = nil
+			end
+		end
+	end
 end
 
 local function shove(root, dir, power, lift)
@@ -1682,8 +1770,10 @@ local function updateWatcher(now, dt)
 		if root and hum and hum.Health > 0 and watcherStage ~= "grab"
 			and DIR.reliefUntil <= now and not SANCT.contains(root.Position) then
 			local d2 = (root.Position - watcherPos).Magnitude
-			--// crouching makes you almost invisible to it: it walks right past
-			local sense = crouchState[plr] and 5.5 or 9.0
+			--// it has eyes now. Crouching is the only thing that keeps you out
+			--// of its line of sight at range; standing tall in a corridor is a
+			--// sentence.
+			local sense = crouchState[plr] and 6.5 or 20.0
 			--// a wall between the two of you is a wall between the two of you
 			if (d2 <= sense or d2 <= 5.0) and watcherSees(root) then
 				if d2 <= sense and watcherStage ~= "hunt" then
@@ -1780,6 +1870,7 @@ Players.PlayerRemoving:Connect(function(player)
 	ghostCooldown[player] = nil
 	lastDamager[player] = nil
 	sonarUses[player] = nil
+	clapsUsed[player] = nil
 	alertGuis[player] = nil
 	alertLevels[player] = nil
 	grabActive[player] = nil
@@ -1909,41 +2000,47 @@ EchoEvent.OnServerEvent:Connect(function(player, action, arg)
 	end
 
 	if action == "Pulse" then
-		local sonarCool = (upg.CoolHead and 7) or SONAR_COOLDOWN
-		if lastPulse[player] and now - lastPulse[player] < sonarCool then return end
-		if currentModifier.id == "ONE_SONAR" and (sonarUses[player] or 0) >= 1 then
-			PopupEvent:FireClient(player, "ONE SONAR ONLY THIS ROUND!")
+		--// SONAR IS GONE. The house is read by ear, by the one clap and by
+		--// whatever light you can find. Nothing to fire back.
+		return
+	end
+
+	if action == "Gate" then
+		--// slam the nearest door. It blocks the corridor for a few seconds:
+		--// that can save you from the thing, and it can seal the person
+		--// behind you in with it.
+		local char2 = player.Character
+		local r2 = char2 and char2:FindFirstChild("HumanoidRootPart")
+		if not r2 then return end
+		local g = GATE.nearest(r2.Position, 16)
+		if not g then
+			PopupEvent:FireClient(player, "NO DOOR IN REACH")
 			return
 		end
-		lastPulse[player] = now
-		sonarUses[player] = (sonarUses[player] or 0) + 1
-		local dur = 2.5
-		if upg.LongerSonar then dur = 4.5 end
-		if suddenDeath then dur = dur + 1.0 end
-		--// THE SONAR IS INVISIBLE. Nothing is fired to anyone but the caster:
-		--// no ring, no glow, no sound for the room, so a ping leaves no trace
-		--// of where it came from. The caster's client only lights the bodies
-		--// it found, which is the whole payoff. The house still hears it.
-		local radius = upg.WideBand and WIDE_SONAR_RADIUS or SONAR_RADIUS
-		EchoRevealEvent:FireClient(player, root.Position, radius, dur, Color3.fromRGB(0, 200, 255), true)
-		hearNoise(root.Position)
-		for target in pairs(activePlayers) do
-			if target ~= player and target.Character then
-				local tRoot = target.Character:FindFirstChild("HumanoidRootPart")
-				if tRoot and tRoot:IsA("BasePart") and (tRoot.Position - root.Position).Magnitude <= radius then
-					if damagePlayer(target, player, 10) then
-						PopupEvent:FireClient(player, "SONAR BLASTED " .. target.Name .. "!")
-					else
-						PopupEvent:FireClient(player, "SONAR HIT " .. target.Name .. " (-10 HP)")
-					end
-				end
+		local shutting = not g.closed
+		GATE.set(g, shutting)
+		if shutting then
+			g.openAt = now + ((upg.DoorSense and 16) or 9)
+			PopupEvent:FireAllClients(player.Name .. " SLAMMED A DOOR")
+			--// leaning on iron is loud. Anyone who buys STEADY NERVES does it
+			--// without telling the house where they are.
+			if not upg.SteadyNerves then
+				hearNoise(r2.Position, 1.4)
 			end
+		else
+			PopupEvent:FireAllClients(player.Name .. " OPENED A DOOR")
 		end
 		return
 	end
 
 	if action == "Clap" then
-		if lastClap[player] and now - lastClap[player] < CLAP_COOLDOWN then return end
+		--// ONE CLAP A NIGHT. It is the whole point: you spend it when the dark
+		--// has beaten you, and it costs you your position to use it.
+		if (clapsUsed[player] or 0) >= 1 then
+			PopupEvent:FireClient(player, "YOUR CLAP IS SPENT")
+			return
+		end
+		clapsUsed[player] = 1
 		lastClap[player] = now
 		local sndPart = Instance.new("Part")
 		sndPart.Size, sndPart.Position = Vector3.new(1, 1, 1), root.Position
@@ -1989,7 +2086,11 @@ EchoEvent.OnServerEvent:Connect(function(player, action, arg)
 		end
 
 		ClapWaveEvent:FireAllClients(pts, Color3.fromRGB(255, 60, 50))
-		hearNoise(root.Position)
+		--// the payoff: for a few seconds you can SEE the house and everything
+		--// in it. The price: it heard that from the other end of the map.
+		local revealDur = (upg.LongSight and 6.0) or 4.0
+		EchoRevealEvent:FireClient(player, root.Position, 110, revealDur, Color3.fromRGB(255, 90, 70), false)
+		hearNoise(root.Position, 2.6)
 
 		local hitSet = {}
 		for _, wavePos in ipairs(pts) do
@@ -2195,6 +2296,7 @@ task.spawn(function()
 				PopupEvent:FireAllClients("SOMETHING WOKE UP IN THE HOUSE...")
 			end
 			updateWatcher(now, 0.1)
+			GATE.tick(now)
 
 			-- noise system
 			if now > nextNoiseTick then
@@ -2221,6 +2323,7 @@ task.spawn(function()
 							gain = -9
 						end
 						if silent then gain = gain * 0.5 end
+						if currentModifier.id == "THIN_FLOOR" then gain = gain * 2 end
 						if crouchState[plr] then gain = gain - 3 end
 						local lvl = math.clamp((noiseLevel[plr] or 0) + gain, 0, 100)
 						noiseLevel[plr] = lvl
@@ -2231,8 +2334,11 @@ task.spawn(function()
 							PopupEvent:FireClient(plr, "TOO LOUD! YOU JUST PINGED YOURSELF")
 							hearNoise(root.Position)
 						end
+						local nearDoor = GATE.nearest(root.Position, 16) ~= nil
+						if (plr:GetAttribute("NearDoor") and true or false) ~= nearDoor then
+							plr:SetAttribute("NearDoor", nearDoor)
+						end
 						local pingLeft = nil
-						if currentModifier.id == "ONE_SONAR" then pingLeft = math.max(0, 1 - (sonarUses[plr] or 0)) end
 						HudEvent:FireClient(plr, math.floor(lvl), crouchState[plr] and true or false, pingLeft)
 					end
 				end

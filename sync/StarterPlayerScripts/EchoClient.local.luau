@@ -2,7 +2,7 @@
 --//  ECHO SCULPTOR 4.0   |   StarterPlayer/StarterPlayerScripts/EchoClient
 --//  HUD, effects, spectator, ghosts, heartbeat, footprints.
 --// ===================================================================
-local ECHO_BUILD = "2026-12-04b"   --// live-link probe: change this and the place follows
+local ECHO_BUILD = "2026-12-04c"   --// live-link probe: change this and the place follows
 print("[Echo] build " .. ECHO_BUILD)
 
 local Players = game:GetService("Players")
@@ -35,8 +35,8 @@ local FinaleEvent = ReplicatedStorage:WaitForChild("FinaleEvent")
 local HudEvent = ReplicatedStorage:WaitForChild("HudEvent")
 local GrabEvent = ReplicatedStorage:FindFirstChild("GrabEvent")
 
-local SONAR_COOLDOWN = 10
-local CLAP_COOLDOWN = 3.0
+--// the clap is one per night, so the only clock left is the swing itself
+local CLAP_COOLDOWN = 1.2
 
 --// the body animation layer lives in EchoEffects.  It has to fire on the same
 --// frame as the input, not one server round-trip later, so the two scripts talk
@@ -75,6 +75,7 @@ local state = {
 	sudden = false,
 	act = 0,
 	relief = false,
+	clapUsed = false,
 	xp = 0,
 	rankName = "",
 }
@@ -423,9 +424,8 @@ local function makeSlot(key, name, order)
 	return holder
 end
 
-makeSlot("Q", "SONAR", 1)
-makeSlot("B", "CLAP", 2)
-makeSlot("C", "CROUCH", 3)
+makeSlot("B", "CLAP", 1)
+makeSlot("C", "CROUCH", 2)
 
 --// the slot kicks when you press it and again when it comes back up
 local function popSlot(key)
@@ -580,6 +580,33 @@ for i = 1, 3 do
 	actBars[i] = seg
 end
 
+--// the door prompt: only appears when an iron door is within reach
+local doorChip = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -232),
+	Size = UDim2.fromOffset(260, 34),
+	BackgroundColor3 = Color3.fromRGB(22, 18, 12),
+	BackgroundTransparency = 0.15,
+	BorderSizePixel = 0,
+	Visible = false,
+	ZIndex = 6,
+}, gui)
+corner(doorChip, 8)
+stroke(doorChip, Color3.fromRGB(255, 170, 60), 0.2)
+new("TextLabel", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 15,
+	TextColor3 = Color3.fromRGB(255, 200, 120),
+	Text = "E · SLAM THE DOOR",
+	ZIndex = 7,
+}, doorChip)
+
+player:GetAttributeChangedSignal("NearDoor"):Connect(function()
+	doorChip.Visible = (player:GetAttribute("NearDoor") and state.inRound) and true or false
+end)
+
 --// the sanctuary: the one place that keeps its promise
 local safeChip = new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 1),
@@ -722,17 +749,17 @@ local tutText = new("TextLabel", {
 	TextWrapped = true,
 	ZIndex = 32,
 	Text = table.concat({
-		"Q  ·  SONAR — a silent ping nobody else can hear or see. Lights every body within 65 studs for you only, and hits them for 10.",
+		"B  ·  CLAP — ONCE A NIGHT. 30 damage, huge knockback, and for four seconds you can see the whole house. It also tells the thing exactly where you are.",
 		"",
-		"B  ·  CLAP — a red shockwave that BOUNCES off walls and gives your position away. 30 damage, huge knockback.",
+		"DOORS  ·  three iron doors split the house. Press E at one to slam it: it stops the thing for nine seconds - and it stops whoever is behind you.",
+		"",
+		"C  ·  CROUCH — slower, quieter, and it keeps you out of its line of sight. Your noise bar fills when you sprint.",
 		"",
 		"SHOP  ·  walk to the lit terminal - or to THE KEEPER by the gate - and press E to buy upgrades.",
 		"",
-		"C  ·  CROUCH — slower, quieter. Your noise bar fills when you sprint.",
-		"",
 		"One beacon, somewhere in the dark. Stand on it and hold it for 25 seconds to win.\nNothing steps on it by accident, and nothing else on the floor is it.",
 		"",
-		"Something else is awake in the house. It only hears sound.",
+		"The thing hunts. It hears you, it sees you if you stand tall, and it is faster than you are. Break the line, shut a door, or spend the clap.",
 	}, "\n"),
 }, tutPanel)
 
@@ -756,13 +783,13 @@ local SHOP_PANEL = Color3.fromRGB(38, 40, 46)
 local SHOP_CARD = Color3.fromRGB(48, 51, 58)
 
 local SHOP_LIST = {
-	{ key = "LongerSonar", name = "LONGER SONAR", price = 200, desc = "The reveal lasts 4.5 seconds instead of 2.5", tag = "REV", color = Color3.fromRGB(0, 200, 255) },
+	{ key = "LongSight", name = "LONG SIGHT", price = 200, desc = "The clap reveal lasts 6 seconds instead of 4", tag = "REV", color = Color3.fromRGB(0, 200, 255) },
 	{ key = "DoubleJump", name = "DOUBLE JUMP", price = 300, desc = "Jump a second time in mid-air", tag = "JMP", color = Color3.fromRGB(60, 255, 140) },
-	{ key = "WideBand", name = "WIDE BAND", price = 400, desc = "Your ping reaches 92 studs instead of 65", tag = "RNG", color = Color3.fromRGB(255, 110, 200) },
+	{ key = "DoorSense", name = "DOOR SENSE", price = 400, desc = "Doors stay shut 16s instead of 9s", tag = "DR", color = Color3.fromRGB(255, 110, 200) },
 	{ key = "SilentSoles", name = "SILENT SOLES", price = 160, desc = "No footprints, half the noise", tag = "SNK", color = Color3.fromRGB(170, 150, 255) },
 	{ key = "RichVein", name = "RICH VEIN", price = 180, desc = "Every coin you touch is worth double", tag = "2X", color = Color3.fromRGB(255, 214, 80) },
 	{ key = "SwiftFeet", name = "SWIFT FEET", price = 300, desc = "Move 15% faster, in and out of the house", tag = "SPD", color = Color3.fromRGB(120, 255, 200) },
-	{ key = "CoolHead", name = "COOL HEAD", price = 320, desc = "Sonar recharges in 7s instead of 10s", tag = "CD", color = Color3.fromRGB(90, 190, 255) },
+	{ key = "SteadyNerves", name = "STEADY NERVES", price = 320, desc = "Doors you slam never alert the thing", tag = "Q", color = Color3.fromRGB(90, 190, 255) },
 	{ key = "IronSkin", name = "IRON SKIN", price = 350, desc = "130 max health instead of 100", tag = "HP", color = Color3.fromRGB(255, 120, 120) },
 }
 
@@ -1399,6 +1426,7 @@ RoundStateEvent.OnClientEvent:Connect(function(phase, timeLeft, msg, beaconRem, 
 		if state.shopOpen then setShop(false) end
 		state.roundRemain = timeLeft
 		state.roundStamp = os.clock()
+		state.clapUsed = false
 		timerLabel.Text = clockText(timeLeft)
 		timerLabel.TextColor3 = (timeLeft <= 20) and Color3.fromRGB(255, 110, 110) or Color3.fromRGB(235, 245, 255)
 		messageLabel.Text = msg or ""
@@ -1726,17 +1754,16 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 		end
 	end
-	local qCool = state.upgrades.CoolHead and 7 or SONAR_COOLDOWN
-	paint("Q", state.qReady, qCool)
 	paint("B", state.eReady, CLAP_COOLDOWN)
 
-	--// how many pings are left (ONE_SONAR rounds only)
-	if slots.Q.badge then
-		if state.sonarLeft then
-			slots.Q.badge.Text = "x" .. tostring(state.sonarLeft)
-			slots.Q.badge.TextColor3 = state.sonarLeft > 0 and Color3.fromRGB(140, 235, 255) or Color3.fromRGB(255, 96, 86)
+	--// one clap a night: the badge is the whole resource system
+	if slots.B.badge then
+		if state.clapUsed then
+			slots.B.badge.Text = "SPENT"
+			slots.B.badge.TextColor3 = Color3.fromRGB(255, 96, 86)
 		else
-			slots.Q.badge.Text = ""
+			slots.B.badge.Text = "1"
+			slots.B.badge.TextColor3 = Color3.fromRGB(255, 214, 80)
 		end
 	end
 
@@ -1762,23 +1789,22 @@ end)
 --// ===================================================================
 --//  input
 --// ===================================================================
-local function doSonar()
+--// the door: slam it shut behind you, or on the person behind you
+local function doGate()
 	if not state.inRound or state.phase ~= "ACTIVE" then return end
-	if state.sonarLeft == 0 then
-		popup("ONE SONAR ONLY THIS ROUND", Color3.fromRGB(255, 170, 170))
-		return
-	end
-	if os.clock() < state.qReady then return end
-	state.qReady = os.clock() + (state.upgrades.CoolHead and 7 or SONAR_COOLDOWN)
-	popSlot("Q")
-	action("Pulse")
-	EchoEvent:FireServer("Pulse")
+	popSlot("C")
+	EchoEvent:FireServer("Gate")
 end
 
 local function doClap()
 	if not state.inRound or state.phase ~= "ACTIVE" then return end
+	if state.clapUsed then
+		popup("YOUR CLAP IS SPENT", Color3.fromRGB(255, 170, 170))
+		return
+	end
 	if os.clock() < state.eReady then return end
 	state.eReady = os.clock() + CLAP_COOLDOWN
+	state.clapUsed = true
 	popSlot("B")
 	action("Clap")
 	EchoEvent:FireServer("Clap", camera.CFrame.LookVector)
@@ -1833,21 +1859,23 @@ if UserInputService.TouchEnabled then
 		end)
 		return b
 	end
-	touchButton("SONAR", 1, doSonar)
-	touchButton("CLAP", 2, doClap)
-	touchButton("CROUCH", 3, toggleCrouch)
+	touchButton("CLAP", 1, doClap)
+	touchButton("CROUCH", 2, toggleCrouch)
+	touchButton("DOOR", 3, doGate)
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then return end
 	local key = input.KeyCode
 	if key == Enum.KeyCode.Q then
-		doSonar()
+		doGate()
 	elseif key == Enum.KeyCode.E then
 		if state.tutorialOpen then
 			closeTutorial(true)
 		elseif state.shopOpen then
 			setShop(false)
+		elseif state.inRound and player:GetAttribute("NearDoor") then
+			doGate()
 		end
 	elseif key == Enum.KeyCode.B then
 		doClap()

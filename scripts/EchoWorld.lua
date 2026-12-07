@@ -677,6 +677,20 @@ end
 for i, z in ipairs({ -72, -152, -232 }) do
 	makePart(arena, "HideWall_" .. i .. "A", Vector3.new(64, 24, 3), Vector3.new(-64, 12, z), coverMat, Color3.fromRGB(30, 28, 36))
 	makePart(arena, "HideWall_" .. i .. "B", Vector3.new(64, 24, 3), Vector3.new(64, 12, z), coverMat, Color3.fromRGB(30, 28, 36))
+
+	--// the house is split in three by those walls, and each split has one gap.
+	--// A bar of iron sits in the gap and a player can slam it shut: it stops
+	--// what is chasing you, and it stops whoever is behind you just the same.
+	makePart(arena, "HideGateStubA_" .. i, Vector3.new(23, 24, 3), Vector3.new(-20.5, 12, z), coverMat, Color3.fromRGB(30, 28, 36))
+	makePart(arena, "HideGateStubB_" .. i, Vector3.new(23, 24, 3), Vector3.new(20.5, 12, z), coverMat, Color3.fromRGB(30, 28, 36))
+	makePart(arena, "HideGatePostL_" .. i, Vector3.new(2.5, 25, 5), Vector3.new(-9.6, 12.5, z), Enum.Material.Metal, Color3.fromRGB(46, 46, 52))
+	makePart(arena, "HideGatePostR_" .. i, Vector3.new(2.5, 25, 5), Vector3.new(9.6, 12.5, z), Enum.Material.Metal, Color3.fromRGB(46, 46, 52))
+	makePart(arena, "HideGateLintel_" .. i, Vector3.new(21, 2.5, 5), Vector3.new(0, 24.4, z), Enum.Material.Metal, Color3.fromRGB(46, 46, 52))
+	local gate = makePart(arena, "Gate_" .. i, Vector3.new(17.6, 22, 0.9), Vector3.new(0, 11.2, z), Enum.Material.Metal, Color3.fromRGB(40, 40, 46))
+	gate.CanCollide = true
+	--// a red bulb over every door, so the gap is findable in the dark
+	local bulb = makePart(arena, "HideGateLamp_" .. i, Vector3.new(1.6, 0.6, 0.6), Vector3.new(0, 24.4, z - 2.8), Enum.Material.Neon, Color3.fromRGB(255, 70, 50))
+	bulb.Transparency = 0.1
 end
 
 for i, z in ipairs({ -30, -80, -130, -180, -230, -280 }) do
