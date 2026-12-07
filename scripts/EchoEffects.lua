@@ -605,6 +605,10 @@ task.delay(3, function()
 	end
 end)
 
+--// clap loudness in one place.  1.0 = as authored, 0.5 = half.
+--// every layer of the clap (whoosh, aftershock, contact snap) is multiplied by this.
+local CLAP_MIX = 0.5
+
 local SFX = {
 	sonar = { id = "rbxasset://sounds/electronicpingshort.wav", vol = 0.90, pitch = 0.85, dist = 260 },
 	clap = { id = "rbxasset://sounds/swoosh.wav", vol = 0.70, pitch = 1.25, dist = 220 },
@@ -703,8 +707,8 @@ end)
 --// a shockwave that whooshes and a body that takes the hit
 ClapWaveEvent.OnClientEvent:Connect(function(points)
 	if type(points) == "table" and points[1] then
-		playSfx("clap", points[1], 0.9)
-		playSfx("boom", points[1], 0.55)
+		playSfx("clap", points[1], 0.9 * CLAP_MIX)
+		playSfx("boom", points[1], 0.55 * CLAP_MIX)
 	end
 end)
 KnockbackEvent.OnClientEvent:Connect(function()
@@ -1596,7 +1600,7 @@ if ActionEvent then
 					if camera then
 						shakeCamera(1.3, 0.13)
 					end
-					playSfx("hit", nil, 0.5)
+					playSfx("hit", nil, 0.5 * CLAP_MIX)
 				end)
 			end
 		elseif kind == "Pulse" then

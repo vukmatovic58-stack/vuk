@@ -1709,8 +1709,8 @@ EchoEvent.OnServerEvent:Connect(function(player, action, arg)
 		sndPart.Anchored, sndPart.CanCollide, sndPart.Transparency = true, false, 1
 		sndPart.Parent = Workspace
 		local snd = Instance.new("Sound")
-		--// the clap is a tell, not a jumpscare: half the volume, shorter reach
-		snd.SoundId, snd.Volume, snd.RollOffMaxDistance = "rbxassetid://138087017", 0.8, 110
+		--// the clap is a tell, not a jumpscare: a quarter of the original volume, short reach
+		snd.SoundId, snd.Volume, snd.RollOffMaxDistance = "rbxassetid://138087017", 0.4, 110
 		snd.Parent = sndPart
 		snd:Play()
 		game:GetService("Debris"):AddItem(sndPart, 2.5)
