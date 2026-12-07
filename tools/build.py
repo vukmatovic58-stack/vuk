@@ -44,3 +44,18 @@ for stem, name, parent, cls in FILES:
 # keep the Script Sync tree in step with the bundles
 if exportsync:
     exportsync.main()
+
+# one combined bundle, served straight to a running Studio by the live-link snippet
+live_dir = "live"
+os.makedirs(live_dir, exist_ok=True)
+combined = []
+for stem, name, parent, cls in FILES:
+    path = os.path.join(SRC, name + ".lua")
+    if not os.path.exists(path):
+        continue
+    lua = open(os.path.join(OUT, stem + ".lua")).read()
+    combined.append({"parent": parent, "name": name, "class": cls, "source": lua})
+with open(os.path.join(live_dir, "bundle.json"), "w") as f:
+    json.dump({"scripts": combined}, f, indent=1, ensure_ascii=True)
+    f.write("\n")
+print("live/bundle.json", os.path.getsize(os.path.join(live_dir, "bundle.json")), "bytes")
