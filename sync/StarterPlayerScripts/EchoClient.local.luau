@@ -2,6 +2,9 @@
 --//  ECHO SCULPTOR 4.0   |   StarterPlayer/StarterPlayerScripts/EchoClient
 --//  HUD, effects, spectator, ghosts, heartbeat, footprints.
 --// ===================================================================
+local ECHO_BUILD = "2026-12-04a"   --// live-link probe: change this and the place follows
+print("[Echo] build " .. ECHO_BUILD)
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
