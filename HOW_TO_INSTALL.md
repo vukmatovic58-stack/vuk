@@ -1,13 +1,13 @@
 # Echo Sculptor — install guide (4 small files)
 
-The old 93 KB bundle is gone. The game is now four files, biggest one is **54 KB**.
+The old 93 KB bundle is gone. The game is now four files, biggest one is **56 KB**.
 
 | Paste | File | Size | What it does |
 |---|---|---|---|
-| 1 | `1_EchoWorld.json` | 26 KB | Builds the pitch-black arena, the shop terminal, the lobby and the Watcher |
-| 2 | `2_EchoManager.json` | 54 KB | Runs rounds, beacon, shop, noise, ghosts, the Watcher's body, round lighting |
-| 3 | `3_EchoClient.json` | 47 KB | HUD, tutorial, shop panel, controls, spectating |
-| 4 | `4_EchoEffects.json` | 37 KB | Invisible sonar reveal, clap waves, footprints, heartbeat, **body animation** |
+| 1 | `1_EchoWorld.json` | 31 KB | Builds the pitch-black arena, the open-sky lobby, the shop terminal, THE KEEPER and the Watcher |
+| 2 | `2_EchoManager.json` | 56 KB | Runs rounds, the 25s beacon, shop, noise, ghosts, lobby coin crate, the Watcher's body, round lighting |
+| 3 | `3_EchoClient.json` | 48 KB | HUD, tutorial, shop panel, controls, spectating |
+| 4 | `4_EchoEffects.json` | 39 KB | Invisible sonar reveal (beacon included), clap waves, footprints, heartbeat, **body animation in the house only** |
 
 Paste them **in order** — 1, 2, 3, 4 — clicking **Build into Game** after each one.
 

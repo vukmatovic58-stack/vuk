@@ -89,13 +89,48 @@ makePart(lobby, "LobbyTrimN", Vector3.new(96, 0.24, 1.4), Vector3.new(0, 61.06, 
 makePart(lobby, "LobbyTrimS", Vector3.new(96, 0.24, 1.4), Vector3.new(0, 61.06, 48), Enum.Material.Neon, trimCol)
 makePart(lobby, "LobbyTrimW", Vector3.new(1.4, 0.24, 96), Vector3.new(-48, 61.06, 0), Enum.Material.Neon, trimCol)
 makePart(lobby, "LobbyTrimE", Vector3.new(1.4, 0.24, 96), Vector3.new(48, 61.06, 0), Enum.Material.Neon, trimCol)
-makePart(lobby, "LobbyCeil", Vector3.new(100, 2, 100), Vector3.new(0, 90, 0), Enum.Material.SmoothPlastic, Color3.fromRGB(20, 22, 28))
-makePart(lobby, "LobbyWallA", Vector3.new(100, 30, 2), Vector3.new(0, 75, 50), Enum.Material.SmoothPlastic, DARKWALL)
-makePart(lobby, "LobbyWallB", Vector3.new(100, 30, 2), Vector3.new(0, 75, -50), Enum.Material.SmoothPlastic, DARKWALL)
-makePart(lobby, "LobbyWallC", Vector3.new(2, 30, 100), Vector3.new(-50, 75, 0), Enum.Material.SmoothPlastic, DARKWALL)
-makePart(lobby, "LobbyWallD", Vector3.new(2, 30, 100), Vector3.new(50, 75, 0), Enum.Material.SmoothPlastic, DARKWALL)
-for _, p in ipairs({ Vector3.new(-42, 75, -42), Vector3.new(42, 75, -42), Vector3.new(-42, 75, 42), Vector3.new(42, 75, 42) }) do
-	makePart(lobby, "Pillar", Vector3.new(4, 28, 4), p, Enum.Material.SmoothPlastic, Color3.fromRGB(54, 62, 78))
+--// ===== OPEN SKY =====
+--// The lobby is a floating plaza, not a room: no walls, no ceiling, the night
+--// sky behind it and the house visible across the dark. Four corner masts
+--// carry the light now (the ceiling panels went with the ceiling), a low
+--// parapet stops accidents and an invisible wall stops everything else.
+local PARAPET = Color3.fromRGB(38, 42, 52)
+makePart(lobby, "ParapetN", Vector3.new(100, 2.4, 1.2), Vector3.new(0, 62.4, -49.4), Enum.Material.Slate, PARAPET)
+makePart(lobby, "ParapetS", Vector3.new(100, 2.4, 1.2), Vector3.new(0, 62.4, 49.4), Enum.Material.Slate, PARAPET)
+makePart(lobby, "ParapetW", Vector3.new(1.2, 2.4, 100), Vector3.new(-49.4, 62.4, 0), Enum.Material.Slate, PARAPET)
+makePart(lobby, "ParapetE", Vector3.new(1.2, 2.4, 100), Vector3.new(49.4, 62.4, 0), Enum.Material.Slate, PARAPET)
+for _, spec in ipairs({
+	{ "BarrierN", Vector3.new(102, 26, 1), Vector3.new(0, 74, -50.4) },
+	{ "BarrierS", Vector3.new(102, 26, 1), Vector3.new(0, 74, 50.4) },
+	{ "BarrierW", Vector3.new(1, 26, 102), Vector3.new(-50.4, 74, 0) },
+	{ "BarrierE", Vector3.new(1, 26, 102), Vector3.new(50.4, 74, 0) },
+}) do
+	local wall = makePart(lobby, spec[1], spec[2], spec[3], Enum.Material.SmoothPlastic, PARAPET)
+	wall.Transparency, wall.CanCollide, wall.CanQuery = 1, true, false
+end
+
+--// four masts, the lobby's only light now that there is no ceiling
+for _, p in ipairs({ Vector3.new(-42, 0, -42), Vector3.new(42, 0, -42), Vector3.new(-42, 0, 42), Vector3.new(42, 0, 42) }) do
+	local mast = makePart(lobby, "Mast", Vector3.new(1.6, 22, 1.6), p + Vector3.new(0, 72, 0), Enum.Material.Metal, Color3.fromRGB(28, 32, 40))
+	mast.CanCollide = false
+	local head = makePart(lobby, "LampHead", Vector3.new(2.6, 1.2, 2.6), p + Vector3.new(0, 83.4, 0), Enum.Material.Neon, Color3.fromRGB(255, 240, 214))
+	head.Transparency, head.CanCollide = 0.2, false
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness, light.Parent = Color3.fromRGB(255, 236, 206), 70, 1.5, head
+end
+
+--// two strands of bulbs across the plaza. static: they never flicker
+for _, line in ipairs({ { -42, -42, 42, -42 }, { -42, 42, 42, 42 } }) do
+	local ax, az, bx, bz = line[1], line[2], line[3], line[4]
+	for i = 0, 14 do
+		local k = i / 14
+		local sag = math.sin(k * math.pi) * 3.2
+		local bulb = makePart(lobby, "StrandBulb", Vector3.new(0.5, 0.5, 0.5),
+			Vector3.new(ax + (bx - ax) * k, 84.4 - sag, az + (bz - az) * k),
+			Enum.Material.Neon, Color3.fromRGB(255, 214, 150))
+		bulb.Shape = Enum.PartType.Ball
+		bulb.Transparency, bulb.CanCollide, bulb.CanQuery, bulb.CastShadow = 0.15, false, false, false
+	end
 end
 
 --// a dark disc in the middle of the floor, so the spawn reads as a stage
@@ -113,13 +148,6 @@ for i = 1, 24 do
 	tick.CFrame = CFrame.new(tick.Position) * CFrame.Angles(0, -a, 0)
 	tick.Transparency = 0.25
 	tick.CanCollide = false
-end
-
-for _, pos in ipairs({ Vector3.new(-30, 89.4, -30), Vector3.new(30, 89.4, -30), Vector3.new(-30, 89.4, 30), Vector3.new(30, 89.4, 30) }) do
-	local panel = makePart(lobby, "CeilLight", Vector3.new(14, 0.4, 14), pos, Enum.Material.Neon, Color3.fromRGB(255, 246, 226))
-	panel.Transparency = 0.55
-	local cl = Instance.new("PointLight")
-	cl.Color, cl.Range, cl.Brightness, cl.Parent = Color3.fromRGB(255, 240, 214), 48, 1.05, panel
 end
 
 local spawnLoc = Instance.new("SpawnLocation")
@@ -210,16 +238,8 @@ for i = 0, 3 do
 	local log = makePart(fire, "Seat", Vector3.new(6, 0.8, 1.6), Vector3.new(-28 + math.cos(a) * 7.6, 61.6, 26 + math.sin(a) * 7.6), Enum.Material.Wood, Color3.fromRGB(64, 44, 30))
 	log.CFrame = CFrame.new(log.Position) * CFrame.Angles(0, -a, 0)
 end
-task.spawn(function()
-	while true do
-		local b = 1.7 + math.random() * 1.1
-		if fireLight.Parent then
-			fireLight.Brightness = b
-			fireCore.Size = Vector3.new(2.4 + math.random() * 0.5, 1.2 + math.random() * 0.5, 2.4 + math.random() * 0.5)
-		end
-		task.wait(0.12)
-	end
-end)
+--// no fire flicker: the lobby is deliberately still. one fixed value.
+fireLight.Brightness = 2.0
 
 --// ---------- THE CLIMB  (something to do while you wait) ----------
 local climb = Instance.new("Model")
@@ -259,6 +279,105 @@ trophyText.TextColor3 = Color3.fromRGB(255, 224, 140)
 trophyText.TextStrokeTransparency = 0.4
 trophyText.Text = "YOU CLIMBED IT BLINDFOLDED NEXT TIME"
 trophyText.Parent = trophyBoard
+
+--// ===================================================================
+--//  THE KEEPER  (the NPC: talk to him, he opens the shop)
+--//  Every hit lobby puts a person between the spawn and the counter. He is
+--//  static on purpose - nothing in this lobby animates.
+--// ===================================================================
+local keeper = Instance.new("Model")
+keeper.Name = "TheKeeper"
+keeper.Parent = lobby
+
+local KEEP_X, KEEP_Z = 19, -34
+local CLOTH = Color3.fromRGB(34, 30, 44)
+local SKIN = Color3.fromRGB(78, 82, 96)
+
+makePart(keeper, "Robe", Vector3.new(5.6, 7, 3.2), Vector3.new(KEEP_X, 64.2, KEEP_Z), Enum.Material.Fabric, CLOTH)
+makePart(keeper, "Skirt", Vector3.new(6.6, 1.4, 4), Vector3.new(KEEP_X, 61.4, KEEP_Z), Enum.Material.Fabric, CLOTH)
+local keepChest = makePart(keeper, "Chest", Vector3.new(4.4, 3.4, 2.4), Vector3.new(KEEP_X, 68.2, KEEP_Z), Enum.Material.Fabric, CLOTH)
+local keepHead = makePart(keeper, "Head", Vector3.new(2.3, 2.3, 2.3), Vector3.new(KEEP_X, 70.9, KEEP_Z), Enum.Material.SmoothPlastic, SKIN)
+keepHead.Shape = Enum.PartType.Ball
+local hood = makePart(keeper, "Hood", Vector3.new(3.1, 3.1, 2.6), Vector3.new(KEEP_X, 71.1, KEEP_Z - 0.5), Enum.Material.Fabric, CLOTH)
+hood.Shape = Enum.PartType.Ball
+for _, ex in ipairs({ -0.5, 0.5 }) do
+	local eye = makePart(keeper, "KeeperEye", Vector3.new(0.34, 0.18, 0.12), Vector3.new(KEEP_X + ex, 71.0, KEEP_Z + 1.16), Enum.Material.Neon, Color3.fromRGB(150, 235, 255))
+	eye.CanCollide = false
+end
+for _, ax in ipairs({ -2.9, 2.9 }) do
+	local arm = makePart(keeper, "Arm", Vector3.new(1.1, 4.6, 1.1), Vector3.new(KEEP_X + ax, 66.6, KEEP_Z), Enum.Material.Fabric, CLOTH)
+	arm.CFrame = CFrame.new(KEEP_X + ax, 66.6, KEEP_Z) * CFrame.Angles(0, 0, ax * -0.06)
+end
+local lantern = makePart(keeper, "Lantern", Vector3.new(1.2, 1.6, 1.2), Vector3.new(KEEP_X + 3.1, 63.4, KEEP_Z + 0.7), Enum.Material.Neon, Color3.fromRGB(255, 196, 120))
+lantern.Transparency = 0.15
+local lanternLight = Instance.new("PointLight")
+lanternLight.Color, lanternLight.Range, lanternLight.Brightness = Color3.fromRGB(255, 186, 120), 30, 1.7
+lanternLight.Parent = lantern
+
+for _, p in ipairs(keeper:GetChildren()) do
+	if p:IsA("BasePart") then
+		p.Anchored, p.CanCollide = true, false
+		p.CanTouch, p.CanQuery = false, false
+	end
+end
+
+local keepTag = Instance.new("BillboardGui")
+keepTag.Adornee = keepHead
+keepTag.Size = UDim2.fromOffset(340, 96)
+keepTag.StudsOffsetWorldSpace = Vector3.new(0, 2.4, 0)
+keepTag.MaxDistance = 70
+keepTag.AlwaysOnTop = false
+keepTag.Parent = keepHead
+local keepName = Instance.new("TextLabel")
+keepName.Size = UDim2.new(1, 0, 0.6, 0)
+keepName.BackgroundTransparency = 1
+keepName.Font = Enum.Font.GothamBlack
+keepName.TextScaled = true
+keepName.TextColor3 = Color3.fromRGB(235, 248, 255)
+keepName.TextStrokeTransparency = 0.4
+keepName.Text = "THE KEEPER"
+keepName.Parent = keepTag
+local keepHint = Instance.new("TextLabel")
+keepHint.Position = UDim2.fromScale(0, 0.62)
+keepHint.Size = UDim2.new(1, 0, 0.34, 0)
+keepHint.BackgroundTransparency = 1
+keepHint.Font = Enum.Font.GothamBold
+keepHint.TextScaled = true
+keepHint.TextColor3 = Color3.fromRGB(0, 205, 255)
+keepHint.Text = "E  ·  TALK / SHOP"
+keepHint.Parent = keepTag
+
+local KEEPER_LINES = {
+	"The house drinks sound. Walk, do not run.",
+	"Something in there hears every footstep. It has no eyes.",
+	"Crouch and it walks past you. Sprint and it does not.",
+	"The beacon is the only way out. Hold it and count to twenty five.",
+	"That ping in your pocket? Nobody else can hear it. Use it.",
+	"A clap buys you a wall bounce. It also buys you attention.",
+	"Ghosts spend coins too. Watch who is not in the house.",
+	"Upgrades last the whole session. Buy early, buy ugly.",
+	"Nine upgrades. The good ones are the quiet ones.",
+	"Nobody has ever climbed the trophy deck blindfolded. Prove me wrong.",
+}
+
+local keepPrompt = Instance.new("ProximityPrompt")
+keepPrompt.ActionText = "TALK"
+keepPrompt.ObjectText = "THE KEEPER"
+keepPrompt.KeyboardKeyCode = Enum.KeyCode.E
+keepPrompt.HoldDuration = 0
+keepPrompt.MaxActivationDistance = 13
+keepPrompt.RequiresLineOfSight = false
+keepPrompt.Parent = keepChest
+keepPrompt.Triggered:Connect(function(plr)
+	local PopupEvent = ReplicatedStorage:FindFirstChild("PopupEvent")
+	if PopupEvent then
+		PopupEvent:FireClient(plr, KEEPER_LINES[math.random(1, #KEEPER_LINES)])
+	end
+	local ShopEvent = ReplicatedStorage:FindFirstChild("ShopEvent")
+	if ShopEvent then
+		ShopEvent:FireClient(plr, "__open")
+	end
+end)
 
 --// ===================================================================
 --//  THE SHOP KIOSK  (walk up, press E, the panel opens)
@@ -669,34 +788,18 @@ for i = 1, 10 do
 	dash.CanCollide, dash.CanQuery = false, false
 end
 
-local ceilLights = {}
-for _, p in ipairs(lobby:GetChildren()) do
-	if p.Name == "CeilLight" then table.insert(ceilLights, p) end
+--// ===== NO LOBBY ANIMATION =====
+--// Every light in the building is now a fixed value. This used to run a 14 Hz
+--// loop over every corridor bulb, every ceiling panel, the gate and the shop
+--// holograms, for no gameplay reason at all - and the lobby was the one place
+--// it made the game feel cheap. Nothing in here moves any more.
+for _, b in ipairs(bulbs) do
+	b.light.Brightness = 0.34
+	b.part.Transparency = 0.12
 end
-
-task.spawn(function()
-	while true do
-		local t = os.clock()
-		for _, b in ipairs(bulbs) do
-			local burn = math.clamp((math.noise(t * 0.8, b.seed) + 0.35) * 0.9, 0, 1)
-			b.light.Brightness = 0.16 + burn * 0.3
-			b.part.Transparency = 0.08 + (1 - burn) * 0.22
-		end
-		for i, p in ipairs(ceilLights) do
-			p.Transparency = 0.5 + 0.07 * math.sin(t * 2.1 + i)
-		end
-		if gateGlow then
-			gateGlow.Transparency = 0.26 + 0.2 * (0.5 + 0.5 * math.sin(t * 1.7))
-		end
-		--// the shop holograms breathe and turn: the only moving thing in the lobby
-		for i, h in ipairs(holoCubes) do
-			if h.part.Parent then
-				h.part.CFrame = CFrame.new(h.base + Vector3.new(0, math.sin(t * 1.6 + i * 0.7) * 0.16, 0))
-					* CFrame.Angles(0, t * h.spd + i, 0)
-			end
-		end
-		task.wait(0.07)
-	end
-end)
+gateGlow.Transparency = 0.3
+for _, h in ipairs(holoCubes) do
+	h.part.CFrame = CFrame.new(h.base)
+end
 
 print("[EchoWorld] lobby, arena and watcher built.")

@@ -345,6 +345,22 @@ EchoRevealEvent.OnClientEvent:Connect(function(pos, radius, duration, color, hid
 				end
 			end
 		end
+		--// the beacon answers the ping too: one pad, one outline, only yours.
+		--// this is what makes the ping worth carrying into a dark house.
+		local roundFolder = Workspace:FindFirstChild("RoundItems")
+		local pad = roundFolder and roundFolder:FindFirstChild("FinishBeacon")
+		if pad and (pad.Position - pos).Magnitude <= radius then
+			local old = pad:FindFirstChild("EchoReveal")
+			if old then old:Destroy() end
+			local hl = Instance.new("Highlight")
+			hl.Name = "EchoReveal"
+			hl.FillColor = Color3.fromRGB(140, 220, 255)
+			hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+			hl.FillTransparency = 0.35
+			hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			hl.Parent = pad
+			Debris:AddItem(hl, duration)
+		end
 		--// the caster still needs to know the key registered: one quiet tick
 		--// that nobody else in the house can hear
 		pingSound(pos, 0.16, 1.85)
@@ -526,8 +542,9 @@ GhostEvent.OnClientEvent:Connect(function(action, pos)
 		end
 		flashScreen(Color3.fromRGB(255, 255, 220), 0.12)
 	elseif action == "Knock" and typeof(pos) == "Vector3" then
+		--// sound only. a white ring on the floor reads as a sonar ping, and
+		--// sonar is invisible now, so the knock must not draw one either.
 		pingSound(pos, 1.1, 0.85)
-		ringAt(pos, 26, 1.4, Color3.fromRGB(255, 255, 255), 0.3)
 	end
 end)
 
@@ -661,7 +678,6 @@ end)
 local POPUP_SFX = {
 	{ "NOT ENOUGH COINS", "deny" },
 	{ "ALREADY OWNED", "deny" },
-	{ "WRONG BEACON", "deny" },
 	{ "GHOST TRICK", "growl" },
 	{ "COINS", "coin" },
 	{ "ELIMINATED", "kill" },
@@ -1139,6 +1155,30 @@ local function ownThePose(char)
 	end
 end
 
+--// ===== THE LOBBY DOES NOT ANIMATE =====
+--// In the house the game owns the body. In the lobby and during the tutorial it
+--// owns nothing: the joints are handed straight back to Roblox's own Animate
+--// script, so you get the normal idle, walk and jump instead of a posed statue
+--// standing next to the campfire.
+local function releaseThePose(st)
+	local rig = st.rig
+	if rig and rig.joints then
+		for _, jr in pairs(rig.joints) do
+			jr.j.Transform = CFrame.new()
+		end
+	end
+	st.written = nil
+	st.smooth = nil
+	st.clip = nil
+	st.dead = false
+	st.crouch, st.crouchWant, st.grabbed = 0, false, false
+	local char = rig and rig.model
+	local anim = char and char:FindFirstChild("Animate")
+	if anim and anim:IsA("BaseScript") then
+		anim.Disabled = false
+	end
+end
+
 local function stateFor(char)
 	local st = anims[char]
 	if st and st.rig.model == char then return st end
@@ -1464,13 +1504,29 @@ local function updateChar(char, now, dt)
 	applyPose(st, final, dt)
 end
 
+--// states are keyed by character, and a character is thrown away on every
+--// respawn: without this the table grew by one rig per death for the session
 local nextSweep = 0
 
 local function updateAll(now, dt)
 	for _, plr in ipairs(Players:GetPlayers()) do
 		local char = plr.Character
 		if char then
-			updateChar(char, now, dt)
+			local st = anims[char]
+			local hum = char:FindFirstChildOfClass("Humanoid")
+			local alive = hum and hum.Health > 0
+			--// a corpse keeps the pose we gave it; so does a playing clip
+			local keep = plr:GetAttribute("InRound") or (st and (st.clip or st.dead)) or not alive
+			if keep then
+				if st and st.released then
+					st.released = false
+					ownThePose(char)
+				end
+				updateChar(char, now, dt)
+			elseif st and not st.released then
+				st.released = true
+				releaseThePose(st)
+			end
 		end
 	end
 	--// drop rigs for characters that no longer exist

@@ -525,12 +525,11 @@ local tutText = new("TextLabel", {
 		"",
 		"B  ·  CLAP — a red shockwave that BOUNCES off walls and gives your position away. 30 damage, huge knockback.",
 		"",
-		"SHOP  ·  walk to the lit terminal in the lobby and press E to buy upgrades.",
+		"SHOP  ·  walk to the lit terminal - or to THE KEEPER by the gate - and press E to buy upgrades.",
 		"",
 		"C  ·  CROUCH — slower, quieter. Your noise bar fills when you sprint.",
 		"",
-		"Stand on the real beacon and hold it for 20 seconds to win.",
-		"The seven other pads are FAKE — touching one screams your name to the room.",
+		"One beacon, somewhere in the dark. Stand on it and hold it for 25 seconds to win.\nNothing steps on it by accident, and nothing else on the floor is it.",
 		"",
 		"Something else is awake in the house. It only hears sound.",
 	}, "\n"),
@@ -973,7 +972,7 @@ new("TextLabel", {
 local GHOST_ACTIONS = {
 	{ id = "Creak", label = "CREAK A DOOR", cost = 10, color = Color3.fromRGB(190, 170, 255) },
 	{ id = "Flicker", label = "FLICKER LIGHTS", cost = 15, color = Color3.fromRGB(255, 230, 150) },
-	{ id = "Knock", label = "FAKE PING", cost = 25, color = Color3.fromRGB(130, 220, 255) },
+	{ id = "Knock", label = "KNOCK A WALL", cost = 25, color = Color3.fromRGB(130, 220, 255) },
 	{ id = "Whisper", label = "WHISPER", cost = 20, color = Color3.fromRGB(255, 150, 190) },
 }
 for i, act in ipairs(GHOST_ACTIONS) do

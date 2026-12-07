@@ -128,21 +128,30 @@ class Probe:
         self.check("round 3 starts", self.wait_fresh(), phases(M)[-1])
         tick(M, 340)  # the watcher wakes 30s into a round
         M.env._reviveAll()
-        M.env._walkIntoWatcher(1)
-        tick(M, 20)
-        starts = M.env._grabStarts()
+
+        def grab_attempt(index=1, tries=40):
+            """Teleport onto the watcher until it actually grabs.
+
+            The watcher walks its own patrol, and when it happens to be tucked
+            into a nook the body-to-body ray is blocked by the wall it is
+            standing against, so a single teleport is a coin flip. Retry until
+            the grab starts (or give up) instead of asserting on one tick.
+            """
+            before = M.env._grabStarts()
+            for _ in range(tries):
+                M.env._walkIntoWatcher(index)
+                tick(M, 6)
+                if M.env._grabStarts() > before:
+                    break
+            return M.env._grabStarts()
+
+        starts = grab_attempt()
         self.check("watcher grabs a player it can reach", starts > 0, "starts=%s" % starts)
         M.env._escapeGrab(1)
         tick(M, 20)
         self.check("escaped grab keeps the player alive", M.env._health(1) > 0, M.env._health(1))
-        M.env._walkIntoWatcher(1)
-        tick(M, 60)
-        starts2 = M.env._grabStarts()
+        starts2 = grab_attempt()
         self.check("a second grab can happen", starts2 > starts, "starts=%s" % starts2)
-        if starts2 == starts:
-            M.env._walkIntoWatcher(1)
-            tick(M, 60)
-            starts2 = M.env._grabStarts()
         tick(M, 300)
         self.check("un-escaped grab kills the player", M.env._health(1) <= 0,
                    "hp=%s starts=%s" % (M.env._health(1), starts2))

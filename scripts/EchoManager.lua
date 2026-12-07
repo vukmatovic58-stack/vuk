@@ -35,7 +35,7 @@ local GrabEvent = createRemote("GrabEvent")
 --// ---------- tuning ----------
 local ROUND_TIME = 180
 local SUDDEN_DEATH_TIME = 20
-local BEACON_HOLD = 20
+local BEACON_HOLD = 25
 local SONAR_RADIUS = 65
 local WIDE_SONAR_RADIUS = 92
 local SONAR_COOLDOWN = 10
@@ -768,9 +768,6 @@ local function clearRoundFolder()
 	for _, c in ipairs(pickupFolder:GetChildren()) do c:Destroy() end
 end
 
-local fakeDebounce = {}
-
--- a player who touches a fake beacon is slung back to a spawn point
 --// a touched part can belong to a tool, an accessory model or a seat before it
 --// reaches the character, so climb the whole chain instead of grabbing the
 --// first Model ancestor and hoping it is the body
@@ -786,51 +783,23 @@ local function playerFromHit(hit)
 	return nil
 end
 
-local function wrongBeaconHit(p)
-	local pts = spawnPointsForRound()
-	local sp = pts[math.random(1, #pts)]
-	safeTeleport(p, CFrame.lookAt(sp, sp + Vector3.new(0, 0, -1)))
-end
-
-local function spawnFakeCheckpoints()
-	local cpCol = Color3.fromRGB(90, 120, 160)
-	for i = 1, 7 do
-		local fake = makePart(roundFolder, "FakeCheckpoint_" .. i, Vector3.new(10, 0.5, 10), randomArenaPoint(1.3), Enum.Material.SmoothPlastic, cpCol)
-		fake.CanCollide = false
-		fake.Transparency = 0.8
-		local fl = Instance.new("PointLight")
-		fl.Color, fl.Range, fl.Brightness, fl.Enabled, fl.Parent = cpCol, 11, 0.4, true, fake
-		fake.Touched:Connect(function(hit)
-			local p = playerFromHit(hit)
-			if not p or not activePlayers[p] then return end
-			if fakeDebounce[p] and os.clock() - fakeDebounce[p] < 2.0 then return end
-			fakeDebounce[p] = os.clock()
-			PopupEvent:FireAllClients(p.Name .. " STEPPED ON THE WRONG BEACON!")
-			local mus = Instance.new("Sound")
-			mus.SoundId, mus.Volume, mus.RollOffMaxDistance = "rbxassetid://138087017", 0.9, 80
-			mus.Parent = fake
-			mus:Play()
-			hearNoise(fake.Position)
-			wrongBeaconHit(p)
-		end)
-	end
-end
-
 local function spawnBeacon()
 	local cpCol = Color3.fromRGB(90, 120, 160)
 	beacon = makePart(roundFolder, "FinishBeacon", Vector3.new(10, 0.5, 10), randomArenaPoint(1.3), Enum.Material.SmoothPlastic, cpCol)
 	beacon.CanCollide = false
-	--// both the real pad and the fakes are only readable from close: a faint
-	--// rim of cold light on the floor that you have to walk onto to be sure
-	beacon.Transparency = 0.8
+	--// one pad, and it only answers you from close: a faint rim of cold light
+	--// on the floor that you have to walk onto to be sure of
+	beacon.Transparency = 0.86
 	local bl = Instance.new("PointLight")
-	bl.Color, bl.Range, bl.Brightness, bl.Enabled, bl.Parent = cpCol, 11, 0.4, true, beacon
+	bl.Color, bl.Range, bl.Brightness, bl.Enabled, bl.Parent = cpCol, 13, 0.45, true, beacon
+	local beam = makePart(roundFolder, "BeaconBeam", Vector3.new(0.6, 22, 0.6), beacon.Position + Vector3.new(0, 11, 0), Enum.Material.Neon, cpCol)
+	beam.Transparency, beam.CanCollide, beam.CanQuery, beam.CanTouch, beam.CastShadow = 0.94, false, false, false, false
 	beacon.Touched:Connect(function(hit)
 		if not roundActive or roundWinner or beaconHolder or suddenDeath then return end
 		local plr = playerFromHit(hit)
 		if not plr or not activePlayers[plr] then return end
 		setBeaconHolder(plr)
-		PopupEvent:FireAllClients(plr.Name .. " HAS THE BEACON! 20s TO STEAL!")
+		PopupEvent:FireAllClients(plr.Name .. " HAS THE BEACON! " .. BEACON_HOLD .. "s TO STEAL!")
 		hearNoise(beacon.Position)
 	end)
 end
@@ -967,7 +936,6 @@ local function beginRound()
 
 	ModifierEvent:FireAllClients(currentModifier.id, currentModifier.name, currentModifier.desc)
 
-	spawnFakeCheckpoints()
 	spawnBeacon()
 
 	beaconHolder = nil
@@ -1564,7 +1532,6 @@ Players.PlayerRemoving:Connect(function(player)
 	lastPulse[player] = nil
 	lastClap[player] = nil
 	lastNoisePing[player] = nil
-	fakeDebounce[player] = nil
 	inTutorial[player] = nil
 	noiseLevel[player] = nil
 	crouchState[player] = nil
@@ -2035,15 +2002,90 @@ task.spawn(function()
 	end
 end)
 
+
 --// ===================================================================
---//  checkpoints only light up when somebody is standing near them
+--//  LOBBY COIN CRATE
+--//  hit-game lobbies always have something to do while you wait. This is a
+--//  crate that drops into the plaza every 45 seconds and pays the first player
+--//  to reach it 20 coins - no queue, no menu, no waiting for the round.
+--// ===================================================================
+task.spawn(function()
+	local lobbyFolder = Workspace:WaitForChild("Lobby", 30)
+	if not lobbyFolder then return end
+	local CRATE_SPOTS = {
+		Vector3.new(-16, 62.4, 6),
+		Vector3.new(14, 62.4, 12),
+		Vector3.new(-14, 62.4, -12),
+		Vector3.new(22, 62.4, -18),
+	}
+	while true do
+		task.wait(31)
+		if #Players:GetPlayers() > 0 then
+			local spot = CRATE_SPOTS[math.random(1, #CRATE_SPOTS)]
+			local crate = Instance.new("Part")
+			crate.Name = "CoinCrate"
+			crate.Size = Vector3.new(3.2, 3.2, 3.2)
+			crate.Position = spot
+			crate.Anchored, crate.CanCollide = true, false
+			crate.Material, crate.Color = Enum.Material.WoodPlanks, Color3.fromRGB(96, 66, 36)
+			crate.Parent = lobbyFolder
+			local trim = Instance.new("Part")
+			trim.Name = "CoinCrateTrim"
+			trim.Size = Vector3.new(3.4, 0.3, 3.4)
+			trim.CFrame = crate.CFrame
+			trim.Anchored, trim.CanCollide = true, false
+			trim.Material, trim.Color = Enum.Material.Neon, Color3.fromRGB(255, 214, 80)
+			trim.Transparency = 0.15
+			trim.Parent = lobbyFolder
+			local glow = Instance.new("PointLight")
+			glow.Color, glow.Range, glow.Brightness = Color3.fromRGB(255, 214, 80), 22, 1.8
+			glow.Parent = crate
+			local tag = Instance.new("BillboardGui")
+			tag.Adornee = crate
+			tag.Size = UDim2.fromOffset(260, 70)
+			tag.StudsOffsetWorldSpace = Vector3.new(0, 2.8, 0)
+			tag.MaxDistance = 120
+			tag.AlwaysOnTop = false
+			tag.Parent = crate
+			local tagText = Instance.new("TextLabel")
+			tagText.Size = UDim2.fromScale(1, 1)
+			tagText.BackgroundTransparency = 1
+			tagText.Font = Enum.Font.GothamBlack
+			tagText.TextScaled = true
+			tagText.TextColor3 = Color3.fromRGB(255, 226, 140)
+			tagText.TextStrokeTransparency = 0.35
+			tagText.Text = "FREE COINS"
+			tagText.Parent = tag
+
+			local claimed = false
+			crate.Touched:Connect(function(hit)
+				if claimed then return end
+				local plr = playerFromHit(hit)
+				if not plr then return end
+				claimed = true
+				addCoins(plr, 20)
+				PopupEvent:FireClient(plr, "+20 COINS FROM THE CRATE")
+				crate:Destroy()
+				trim:Destroy()
+			end)
+			task.wait(16)
+			if crate.Parent then
+				crate:Destroy()
+				trim:Destroy()
+			end
+		end
+	end
+end)
+
+--// ===================================================================
+--//  the beacon only lights up when somebody is standing near it
 --// ===================================================================
 task.spawn(function()
 	while true do
 		task.wait(0.15)
 		local pads = {}
 		for _, c in ipairs(roundFolder:GetChildren()) do
-			if c:IsA("BasePart") and (c.Name == "FinishBeacon" or string.sub(c.Name, 1, 14) == "FakeCheckpoint") then
+			if c:IsA("BasePart") and c.Name == "FinishBeacon" then
 				table.insert(pads, c)
 			end
 		end
@@ -2058,7 +2100,7 @@ task.spawn(function()
 						if d < nearest then nearest = d end
 					end
 				end
-				local near = nearest < 16
+				local near = nearest < 20
 				pad.Material = near and Enum.Material.Neon or Enum.Material.SmoothPlastic
 				pad.Transparency = near and 0.2 or 0.95
 				local light = pad:FindFirstChildOfClass("PointLight")
