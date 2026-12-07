@@ -31,6 +31,8 @@ local ModifierEvent = createRemote("ModifierEvent")
 local FinaleEvent = createRemote("FinaleEvent")
 local HudEvent = createRemote("HudEvent")
 local GrabEvent = createRemote("GrabEvent")
+local DirectorEvent = createRemote("DirectorEvent")
+local RankEvent = createRemote("RankEvent")
 
 --// ---------- tuning ----------
 local ROUND_TIME = 180
@@ -87,6 +89,46 @@ local roundStartCount = 0
 local speedMul = 1
 local suddenDeath = false
 local beacon = nil
+
+--// ===================================================================
+--//  ECHO 5.0  |  the director, the sanctuary, the rank
+--//  Horror goes stale because nothing changes: once the rules are known the
+--//  fear is gone.  So a round has three acts on a rising slope, every peak is
+--//  followed by a real valley, and one room is a promise the thing cannot
+--//  break.  Everything here lives in tables so the top level stays under the
+--//  200 local limit Lua gives a chunk.
+--// ===================================================================
+local DIR = {
+	title = { "THE HOUSE IS QUIET", "IT IS AWAKE", "RUN" },
+	fraction = { 0.40, 0.78 },
+	speed = { 1.0, 1.14, 1.30 },
+	hear = { 1.0, 1.10, 1.24 },
+	fog = { 44, 40, 33 },
+	reliefTime = 7,
+	act = 0,
+	relief = false,
+	reliefUntil = 0,
+	sanctuary = nil,
+	radius = 16,
+	color = Color3.fromRGB(120, 255, 190),
+}
+
+--// the climb.  XP is the only number that survives a session, so it is the
+--// only thing left to chase once you have already won a night.
+local RANK = {
+	store = nil,
+	data = {},
+	ranks = {
+		{ xp = 0, name = "SCULPTOR" },
+		{ xp = 350, name = "LISTENER" },
+		{ xp = 900, name = "HUNTER" },
+		{ xp = 1800, name = "ECHO" },
+		{ xp = 3200, name = "WHISPER" },
+		{ xp = 5200, name = "THE KEEPER" },
+	},
+}
+
+local SANCT = {}
 
 --// ---------- world pieces built by EchoWorld ----------
 local lobby = Workspace:WaitForChild("Lobby", 30)
@@ -150,7 +192,17 @@ end
 --// pads need breathing room; a thing that big can squeeze right up to cover.
 --// without this the watcher only ever patrols the middle third of the house.
 local function roamPoint()
-	return randomArenaPoint(5, 2.5)
+	--// the sanctuary is the one place it never walks to: the promise has to
+	--// hold every single time or the room is just decoration
+	local p = randomArenaPoint(5, 2.5)
+	if DIR.sanctuary then
+		for _ = 1, 8 do
+			local d = Vector3.new(p.X - DIR.sanctuary.X, 0, p.Z - DIR.sanctuary.Z).Magnitude
+			if d >= DIR.radius + 14 then break end
+			p = randomArenaPoint(5, 2.5)
+		end
+	end
+	return p
 end
 
 local function spawnPointsForRound()
@@ -171,6 +223,62 @@ roundFolder.Name, roundFolder.Parent = "RoundItems", Workspace
 local pickupFolder = Instance.new("Folder")
 pickupFolder.Name, pickupFolder.Parent = "Pickups", Workspace
 local RunService = game:GetService("RunService")
+
+--// ===================================================================
+--//  THE SANCTUARY  -  one lit room the thing cannot enter
+--//  A valley is where the next peak gets its height from.  It is also the
+--//  only landmark in a pitch black house, which stops a player being lost as
+--//  well as hunted.
+--// ===================================================================
+function SANCT.contains(pos)
+	if not DIR.sanctuary or not pos then return false end
+	local dx, dz = pos.X - DIR.sanctuary.X, pos.Z - DIR.sanctuary.Z
+	return (dx * dx + dz * dz) <= (DIR.radius * DIR.radius)
+end
+
+function SANCT.build()
+	--// far from the beacon, so hiding there always costs you time
+	local spot = nil
+	for _ = 1, 80 do
+		local p = randomArenaPoint(1.35, 15)
+		if not beacon or (p - beacon.Position).Magnitude > 90 then
+			spot = p
+			break
+		end
+	end
+	spot = spot or randomArenaPoint(1.35, 15)
+	DIR.sanctuary = spot
+	local y = spot.Y
+
+	local pad = Instance.new("Part")
+	pad.Name = "SanctuaryFloor"
+	pad.Shape = Enum.PartType.Cylinder
+	pad.Size = Vector3.new(0.25, DIR.radius * 2, DIR.radius * 2)
+	pad.CFrame = CFrame.new(spot) * CFrame.Angles(0, 0, math.rad(90))
+	pad.Anchored, pad.CanCollide = true, false
+	pad.CanTouch, pad.CanQuery, pad.CastShadow = false, false, false
+	pad.Material, pad.Color, pad.Transparency = Enum.Material.Neon, DIR.color, 0.86
+	pad.Parent = roundFolder
+
+	for i = 1, 12 do
+		local a = (i / 12) * math.pi * 2
+		local post = makePart(roundFolder, "SanctuaryPost", Vector3.new(0.5, 5, 0.5),
+			Vector3.new(spot.X + math.cos(a) * DIR.radius, y + 2.5, spot.Z + math.sin(a) * DIR.radius),
+			Enum.Material.Neon, DIR.color)
+		post.Transparency = 0.35
+		post.CanCollide, post.CanTouch, post.CanQuery, post.CastShadow = false, false, false, false
+	end
+
+	local lamp = makePart(roundFolder, "SanctuaryLamp", Vector3.new(1, 1, 1), Vector3.new(spot.X, y + 9, spot.Z), Enum.Material.Neon, DIR.color)
+	lamp.Transparency, lamp.CanCollide, lamp.CanTouch, lamp.CanQuery, lamp.CastShadow = true, false, false, false, false
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness = DIR.color, 52, 2.6
+	light.Parent = lamp
+
+	--// a column of light you can see through the fog from across the house
+	local beam = makePart(roundFolder, "SanctuaryBeam", Vector3.new(0.8, 30, 0.8), Vector3.new(spot.X, y + 15, spot.Z), Enum.Material.Neon, DIR.color)
+	beam.Transparency, beam.CanCollide, beam.CanTouch, beam.CanQuery, beam.CastShadow = true, false, false, false, false
+end
 
 --// ===================================================================
 --//  THE WATCHER  -  a blind sound hunter, built like DOORS' Figure
@@ -556,7 +664,7 @@ local function hearNoise(pos, strength)
 	if not watcherActive or watcherStage == "grab" or watcherStage == "sleep" then return end
 	local here = Vector3.new(pos.X, 5, pos.Z)
 	local dist = (here - watcherPos).Magnitude
-	local reach = HEAR_RADIUS * (strength or 1)
+	local reach = HEAR_RADIUS * (strength or 1) * (DIR.hear[DIR.act] or 1)
 	if dist > reach then return end
 	watcherTarget = here
 	local now = os.clock()
@@ -630,6 +738,94 @@ local function spendCoins(plr, amount)
 		return true
 	end
 	return false
+end
+
+--// ---------- rank / XP ----------
+--// so tomorrow's player is a little further along than today's.  Every call is
+--// wrapped: with no data store (Studio solo, a mock, an outage) the game still
+--// runs, it just forgets when the session ends.
+pcall(function()
+	local ds = game:GetService("DataStoreService")
+	RANK.store = ds:GetDataStore("EchoProfiles_v1")
+end)
+
+function RANK.indexFor(xp)
+	local idx = 1
+	for i, r in ipairs(RANK.ranks) do
+		if xp >= r.xp then idx = i end
+	end
+	return idx
+end
+
+function RANK.info(xp)
+	local i = RANK.indexFor(xp)
+	local cur = RANK.ranks[i]
+	local nxt = RANK.ranks[i + 1]
+	return i, cur.name, (nxt and nxt.name or ""), cur.xp, (nxt and nxt.xp or cur.xp)
+end
+
+function RANK.push(plr, gained, reason)
+	local prof = RANK.data[plr]
+	if not prof then return end
+	local _, name, nextName, base, goal = RANK.info(prof.xp)
+	local ls = plr:FindFirstChild("leaderstats")
+	if ls then
+		local xpV = ls:FindFirstChild("XP")
+		if xpV then xpV.Value = prof.xp end
+		local rV = ls:FindFirstChild("Rank")
+		if rV then rV.Value = name end
+	end
+	plr:SetAttribute("XP", prof.xp)
+	plr:SetAttribute("Rank", name)
+	RankEvent:FireClient(plr, prof.xp, name, nextName, base, goal, gained or 0, reason or "")
+end
+
+function RANK.award(plr, amount, reason)
+	local prof = RANK.data[plr]
+	if not prof or not amount or amount <= 0 then return end
+	local before = RANK.indexFor(prof.xp)
+	prof.xp = prof.xp + amount
+	local after = RANK.indexFor(prof.xp)
+	RANK.push(plr, amount, reason)
+	if after > before then
+		local _, name = RANK.info(prof.xp)
+		PopupEvent:FireClient(plr, "RANK UP · " .. name)
+	end
+end
+
+function RANK.key(plr)
+	local ok, id = pcall(function() return plr.UserId end)
+	if ok and type(id) == "number" and id > 0 then
+		return "p_" .. tostring(id)
+	end
+	return nil
+end
+
+function RANK.save(plr)
+	local prof = RANK.data[plr]
+	if not prof or not RANK.store then return end
+	local key = RANK.key(plr)
+	if not key then return end
+	pcall(function()
+		RANK.store:SetAsync(key, { xp = prof.xp })
+	end)
+end
+
+function RANK.load(plr)
+	if RANK.data[plr] then return RANK.data[plr] end
+	local prof = { xp = 0 }
+	RANK.data[plr] = prof
+	if RANK.store then
+		local key = RANK.key(plr)
+		if key then
+			local ok, data = pcall(function() return RANK.store:GetAsync(key) end)
+			if ok and type(data) == "table" and type(data.xp) == "number" then
+				prof.xp = math.max(0, math.floor(data.xp))
+			end
+		end
+	end
+	RANK.push(plr, 0, "LOAD")
+	return prof
 end
 
 --// ---------- beacon holder visuals ----------
@@ -920,6 +1116,9 @@ local function beginRound()
 	roundWinner = nil
 	beaconHolder = nil
 	HeartbeatEvent:FireAllClients(nil)
+	DIR.act = 0
+	DIR.relief = false
+	DIR.reliefUntil = 0
 
 	currentModifier = MODIFIERS[math.random(1, #MODIFIERS)]
 	local id = currentModifier.id
@@ -937,6 +1136,7 @@ local function beginRound()
 	ModifierEvent:FireAllClients(currentModifier.id, currentModifier.name, currentModifier.desc)
 
 	spawnBeacon()
+	SANCT.build()
 
 	beaconHolder = nil
 	stealDebounce = 0
@@ -1062,6 +1262,13 @@ local function endRound(winner, reason)
 
 	for plr in pairs(activePlayers) do
 		plr:SetAttribute("InRound", false)
+		plr:SetAttribute("InSanctuary", false)
+		--// the long game: even a lost night moved the rank forward
+		if plr == winner then
+			RANK.award(plr, 150, "WIN")
+		else
+			RANK.award(plr, 45, "SURVIVE")
+		end
 	end
 	table.clear(activePlayers)
 	--// the HUD stops ticking the moment you are out of the round, so a half
@@ -1140,7 +1347,10 @@ local function finishGrab(plr, escaped, push)
 		setSpeedFor(plr)
 	end
 	GrabEvent:FireClient(plr, "End", escaped and true or false)
+	--// the valley: whatever just happened, the next few seconds are quiet
+	DIR.reliefUntil = os.clock() + DIR.reliefTime
 	if escaped then
+		RANK.award(plr, 30, "GRAB")
 		PopupEvent:FireClient(plr, "YOU BROKE FREE!")
 		if root and push then shove(root, push, 82, 34) end
 		watcherStage = "wander"
@@ -1329,6 +1539,12 @@ local function updateWatcher(now, dt)
 		stageUntil = now + 12
 		watcherSound(0.35, 1.4, 170)
 	end
+	--// a peak is only a peak if the seconds after it are quiet
+	if DIR.reliefUntil > now and watcherStage ~= "grab" and watcherStage ~= "wander" then
+		watcherStage = "wander"
+		watcherTarget = roamPoint()
+		stageUntil = now + DIR.reliefTime
+	end
 	--// a grab nobody is in (left, died, round reset) must never freeze it
 	if watcherStage == "grab" and not grabOwner then
 		watcherStage = "wander"
@@ -1362,7 +1578,7 @@ local function updateWatcher(now, dt)
 		end
 	end
 
-	local spd = STAGE_SPEED[stage] or 0
+	local spd = (STAGE_SPEED[stage] or 0) * (DIR.speed[DIR.act] or 1)
 	--// re-route about once a second, then follow the corners
 	local goalPos = watcherTarget
 	if spd > 0 and now > nextRepath then
@@ -1443,6 +1659,19 @@ local function updateWatcher(now, dt)
 
 	local hx, z1, z2 = arenaBounds()
 	watcherPos = Vector3.new(math.clamp(watcherPos.X, -hx + 6, hx - 6), 5, math.clamp(watcherPos.Z, z1 + 6, z2 - 6))
+	--// the sanctuary edge is a rule, not a mesh: it gets pushed back out
+	if DIR.sanctuary then
+		local dx, dz = watcherPos.X - DIR.sanctuary.X, watcherPos.Z - DIR.sanctuary.Z
+		local d = math.sqrt(dx * dx + dz * dz)
+		if d < DIR.radius + 4 then
+			if d < 0.01 then dx, dz, d = 0, 1, 1 end
+			local push = (DIR.radius + 4) / d
+			watcherPos = Vector3.new(DIR.sanctuary.X + dx * push, 5, DIR.sanctuary.Z + dz * push)
+			if watcherStage == "hunt" then
+				watcherStage = "investigate"
+			end
+		end
+	end
 	placeWatcher(watcherPos)
 
 	--// it senses bodies, but it does not kill - it grabs and throws
@@ -1450,7 +1679,8 @@ local function updateWatcher(now, dt)
 		local char = plr.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if root and hum and hum.Health > 0 and watcherStage ~= "grab" then
+		if root and hum and hum.Health > 0 and watcherStage ~= "grab"
+			and DIR.reliefUntil <= now and not SANCT.contains(root.Position) then
 			local d2 = (root.Position - watcherPos).Magnitude
 			--// crouching makes you almost invisible to it: it walks right past
 			local sense = crouchState[plr] and 5.5 or 9.0
@@ -1479,6 +1709,15 @@ local function setupPlayer(player)
 	coins.Name, coins.Value, coins.Parent = "Coins", 50, ls
 	local wins = Instance.new("IntValue")
 	wins.Name, wins.Value, wins.Parent = "Wins", 0, ls
+	--// XP and rank ride in leaderstats so the player list shows the climb
+	local xpV = Instance.new("IntValue")
+	xpV.Name, xpV.Value, xpV.Parent = "XP", 0, ls
+	local rankV = Instance.new("StringValue")
+	rankV.Name, rankV.Value, rankV.Parent = "Rank", RANK.ranks[1].name, ls
+	player:SetAttribute("InSanctuary", false)
+	task.spawn(function()
+		RANK.load(player)
+	end)
 
 	ownedUpgrades[player] = { LongerSonar = false, DoubleJump = false, WideBand = false, SilentSoles = false, SwiftFeet = false, RichVein = false, CoolHead = false, IronSkin = false }
 	inTutorial[player] = true
@@ -1527,6 +1766,8 @@ for _, existing in ipairs(Players:GetPlayers()) do
 end
 
 Players.PlayerRemoving:Connect(function(player)
+	RANK.save(player)
+	RANK.data[player] = nil
 	activePlayers[player] = nil
 	ownedUpgrades[player] = nil
 	lastPulse[player] = nil
@@ -1815,7 +2056,7 @@ task.spawn(function()
 		roundLength = ROUND_TIME
 		ModifierEvent:FireAllClients("NONE", "NEXT ROUND", "Modifier rolls when the round starts.")
 
-		local t = 20
+		local t = 15
 		while t > 0 do
 			--// the lobby never freezes for someone reading the tutorial
 			RoundStateEvent:FireAllClients("INTERMISSION", t, "")
@@ -1852,6 +2093,30 @@ task.spawn(function()
 
 		while roundActive do
 			local now = os.clock()
+
+			--// -------- the director: three acts on one rising slope --------
+			local frac = math.clamp((now - startT) / math.max(roundLength, 1), 0, 1)
+			local act = 1
+			if suddenDeath or frac >= DIR.fraction[2] then
+				act = 3
+			elseif frac >= DIR.fraction[1] then
+				act = 2
+			end
+			local reliefNow = DIR.reliefUntil > now
+			if act ~= DIR.act then
+				local prev = DIR.act
+				DIR.act, DIR.relief = act, reliefNow
+				DirectorEvent:FireAllClients(act, DIR.title[act], reliefNow)
+				if currentModifier.id ~= "FOG" and currentModifier.id ~= "BLACKOUT" then
+					Lighting.FogEnd = DIR.fog[act]
+				end
+				if prev ~= 0 and act > 1 then
+					PopupEvent:FireAllClients("ACT " .. (act == 2 and "II" or "III") .. " · " .. DIR.title[act])
+				end
+			elseif reliefNow ~= DIR.relief then
+				DIR.relief = reliefNow
+				DirectorEvent:FireAllClients(act, DIR.title[act], reliefNow)
+			end
 
 			-- end conditions
 			if not roundWinner then
@@ -1939,6 +2204,11 @@ task.spawn(function()
 					local root = char and char:FindFirstChild("HumanoidRootPart")
 					local hum = char and char:FindFirstChildOfClass("Humanoid")
 					if root and hum and hum.Health > 0 then
+						local inSan = SANCT.contains(root.Position)
+						if (plr:GetAttribute("InSanctuary") and true or false) ~= inSan then
+							plr:SetAttribute("InSanctuary", inSan)
+							PopupEvent:FireClient(plr, inSan and "SANCTUARY · IT CANNOT REACH YOU HERE" or "YOU LEFT THE SANCTUARY")
+						end
 						local vel = root.AssemblyLinearVelocity
 						local speed = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
 						local silent = ownedUpgrades[plr] and ownedUpgrades[plr].SilentSoles

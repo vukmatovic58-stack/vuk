@@ -2,7 +2,7 @@
 --//  ECHO SCULPTOR 4.0   |   StarterPlayer/StarterPlayerScripts/EchoClient
 --//  HUD, effects, spectator, ghosts, heartbeat, footprints.
 --// ===================================================================
-local ECHO_BUILD = "2026-12-04a"   --// live-link probe: change this and the place follows
+local ECHO_BUILD = "2026-12-04b"   --// live-link probe: change this and the place follows
 print("[Echo] build " .. ECHO_BUILD)
 
 local Players = game:GetService("Players")
@@ -73,10 +73,16 @@ local state = {
 	roundStamp = 0,
 	beaconRemain = nil,
 	sudden = false,
+	act = 0,
+	relief = false,
+	xp = 0,
+	rankName = "",
 }
 
 --// spectate functions are defined further down but used by round-state handlers
 local startSpectating, stopSpectating, cycleSpectate
+--// the touch pad is built near the input code, the HUD needs it earlier
+local touchPad
 
 --// ===================================================================
 --//  tiny UI helpers
@@ -468,6 +474,198 @@ local function showBanner(title, sub)
 		tween(bannerSub, 0.7, { TextTransparency = 1 })
 	end)
 end
+
+--// ===================================================================
+--//  ECHO 5.0  |  the director, the climb, the sanctuary
+--//  The server paces the night in three acts.  This is the part the player
+--//  can see of it, plus the one number that outlives the session: XP.
+--// ===================================================================
+local DirectorEvent = ReplicatedStorage:FindFirstChild("DirectorEvent")
+local RankEvent = ReplicatedStorage:FindFirstChild("RankEvent")
+
+local ACT_ROMAN = { "I", "II", "III" }
+local ACT_COLOR = {
+	Color3.fromRGB(140, 210, 245),
+	Color3.fromRGB(255, 196, 120),
+	Color3.fromRGB(255, 96, 82),
+}
+
+--// rank chip, top left, always on: the climb is the reason to come back
+local rankChip = new("Frame", {
+	AnchorPoint = Vector2.new(0, 0),
+	Position = UDim2.fromOffset(18, 18),
+	Size = UDim2.fromOffset(236, 52),
+	BackgroundColor3 = Color3.fromRGB(10, 14, 20),
+	BackgroundTransparency = 0.22,
+	BorderSizePixel = 0,
+	ZIndex = 3,
+}, gui)
+corner(rankChip, 8)
+stroke(rankChip, Color3.fromRGB(255, 214, 80), 0.55)
+
+local rankName = new("TextLabel", {
+	Position = UDim2.fromOffset(12, 6),
+	Size = UDim2.new(1, -24, 0, 18),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 15,
+	TextColor3 = Color3.fromRGB(255, 214, 80),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "SCULPTOR",
+	ZIndex = 4,
+}, rankChip)
+
+local rankXP = new("TextLabel", {
+	Position = UDim2.fromOffset(12, 24),
+	Size = UDim2.new(1, -24, 0, 12),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamMedium,
+	TextSize = 11,
+	TextColor3 = Color3.fromRGB(190, 205, 225),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "0 XP",
+	ZIndex = 4,
+}, rankChip)
+
+local rankTrack = new("Frame", {
+	Position = UDim2.fromOffset(12, 40),
+	Size = UDim2.new(1, -24, 0, 4),
+	BackgroundColor3 = Color3.fromRGB(40, 34, 16),
+	BorderSizePixel = 0,
+	ZIndex = 4,
+}, rankChip)
+corner(rankTrack, 2)
+local rankFill = new("Frame", {
+	Size = UDim2.fromScale(0, 1),
+	BackgroundColor3 = Color3.fromRGB(255, 214, 80),
+	BorderSizePixel = 0,
+	ZIndex = 5,
+}, rankTrack)
+corner(rankFill, 2)
+
+--// the act strip: three segments, one lit per act
+local actStrip = new("Frame", {
+	AnchorPoint = Vector2.new(0, 0),
+	Position = UDim2.fromOffset(18, 78),
+	Size = UDim2.fromOffset(236, 40),
+	BackgroundColor3 = Color3.fromRGB(10, 14, 20),
+	BackgroundTransparency = 0.22,
+	BorderSizePixel = 0,
+	Visible = false,
+	ZIndex = 3,
+}, gui)
+corner(actStrip, 8)
+stroke(actStrip, Color3.fromRGB(0, 200, 255), 0.6)
+local actTitle = new("TextLabel", {
+	Position = UDim2.fromOffset(12, 5),
+	Size = UDim2.new(1, -24, 0, 16),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextColor3 = Color3.fromRGB(140, 210, 245),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "ACT I",
+	ZIndex = 4,
+}, actStrip)
+local actBars = {}
+for i = 1, 3 do
+	local seg = new("Frame", {
+		Position = UDim2.new(0, 12 + (i - 1) * 72, 0, 26),
+		Size = UDim2.fromOffset(68, 5),
+		BackgroundColor3 = Color3.fromRGB(38, 44, 56),
+		BorderSizePixel = 0,
+		ZIndex = 4,
+	}, actStrip)
+	corner(seg, 2)
+	actBars[i] = seg
+end
+
+--// the sanctuary: the one place that keeps its promise
+local safeChip = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -186),
+	Size = UDim2.fromOffset(300, 34),
+	BackgroundColor3 = Color3.fromRGB(8, 26, 20),
+	BackgroundTransparency = 0.15,
+	BorderSizePixel = 0,
+	Visible = false,
+	ZIndex = 6,
+}, gui)
+corner(safeChip, 8)
+stroke(safeChip, Color3.fromRGB(120, 255, 190), 0.2)
+new("TextLabel", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 16,
+	TextColor3 = Color3.fromRGB(140, 255, 200),
+	Text = "SANCTUARY · IT CANNOT REACH YOU",
+	ZIndex = 7,
+}, safeChip)
+
+local function setRank(xp, name, nextName, base, goal)
+	xp = tonumber(xp) or 0
+	state.xp = xp
+	state.rankName = tostring(name or "SCULPTOR")
+	rankName.Text = state.rankName
+	local hasNext = nextName ~= nil and nextName ~= ""
+	if hasNext then
+		rankXP.Text = xp .. " XP  ·  NEXT " .. tostring(nextName)
+	else
+		rankXP.Text = xp .. " XP  ·  MAX RANK"
+	end
+	local span = math.max(1, (goal or 0) - (base or 0))
+	local frac = 1
+	if hasNext then
+		frac = math.clamp((xp - (base or 0)) / span, 0, 1)
+	end
+	rankFill.Size = UDim2.fromScale(frac, 1)
+end
+
+if RankEvent then
+	RankEvent.OnClientEvent:Connect(function(xp, name, nextName, base, goal, gained, reason)
+		setRank(xp, name, nextName, base, goal)
+		gained = tonumber(gained) or 0
+		if gained > 0 then
+			if reason == "WIN" then
+				popup("+" .. gained .. " XP · YOU MADE IT OUT", Color3.fromRGB(255, 214, 80))
+			elseif reason == "SURVIVE" then
+				popup("+" .. gained .. " XP · YOU SURVIVED", Color3.fromRGB(140, 255, 200))
+			elseif reason == "GRAB" then
+				popup("+30 XP · BROKE FREE", Color3.fromRGB(120, 255, 190))
+			end
+		end
+	end)
+end
+
+if DirectorEvent then
+	DirectorEvent.OnClientEvent:Connect(function(act, title, relief)
+		act = tonumber(act) or 1
+		local changed = act ~= state.act
+		state.act = act
+		state.relief = relief and true or false
+		local col = ACT_COLOR[act] or ACT_COLOR[1]
+		actStrip.Visible = state.inRound
+		actTitle.Text = "ACT " .. (ACT_ROMAN[act] or "I") .. " · " .. tostring(title or "")
+		actTitle.TextColor3 = col
+		for i, seg in ipairs(actBars) do
+			seg.BackgroundColor3 = (i <= act) and col or Color3.fromRGB(38, 44, 56)
+		end
+		if changed and act > 1 then
+			showBanner("ACT " .. (ACT_ROMAN[act] or "I") .. " · " .. tostring(title or ""), state.relief and "IT HAS LOST YOUR SCENT" or "IT IS GETTING FASTER")
+		end
+		if changed and act == 1 and state.inRound then
+			showBanner("ACT I · THE HOUSE IS QUIET", "BEACON IS SOMEWHERE IN THE DARK")
+		end
+	end)
+end
+
+if player:GetAttribute("InSanctuary") ~= nil then
+	safeChip.Visible = player:GetAttribute("InSanctuary") and true or false
+end
+player:GetAttributeChangedSignal("InSanctuary"):Connect(function()
+	safeChip.Visible = player:GetAttribute("InSanctuary") and true or false
+end)
 
 --// ---------- tutorial modal ----------
 local tutorial = new("Frame", {
@@ -1184,6 +1382,9 @@ RoundStateEvent.OnClientEvent:Connect(function(phase, timeLeft, msg, beaconRem, 
 		abilityBar.Visible = false
 		ghostPanel.Visible = false
 		spectateBar.Visible = false
+		if touchPad then touchPad.Visible = false end
+		actStrip.Visible = false
+		safeChip.Visible = false
 		state.noise = 0
 		state.sonarLeft = nil
 	elseif phase == "PAUSED" then
@@ -1203,6 +1404,7 @@ RoundStateEvent.OnClientEvent:Connect(function(phase, timeLeft, msg, beaconRem, 
 		messageLabel.Text = msg or ""
 		local mine = player:GetAttribute("InRound")
 		abilityBar.Visible = mine and true or false
+		if touchPad then touchPad.Visible = mine and true or false end
 		ghostPanel.Visible = (not mine) and true or false
 		spectateBar.Visible = (not mine) and true or false
 		if state.spectating and not mine then
@@ -1220,6 +1422,9 @@ RoundStateEvent.OnClientEvent:Connect(function(phase, timeLeft, msg, beaconRem, 
 		abilityBar.Visible = false
 		ghostPanel.Visible = false
 		spectateBar.Visible = false
+		if touchPad then touchPad.Visible = false end
+		actStrip.Visible = false
+		safeChip.Visible = false
 		--// the body layer needs to know it was YOU who came out alive.
 		--// NOBODY is tested first and the name is matched as a whole word: a
 		--// player called "IT" or "OUT" used to match inside that sentence and
@@ -1585,6 +1790,52 @@ local function toggleCrouch()
 	popSlot("C")
 	action("Crouch", state.crouched)
 	EchoEvent:FireServer("Crouch", state.crouched)
+end
+
+--// ===================================================================
+--//  TOUCH CONTROLS
+--//  Without these the game is keyboard only, and every phone and tablet that
+--//  joins leaves inside ten seconds.  Same functions as Q / B / C.
+--// ===================================================================
+if UserInputService.TouchEnabled then
+	touchPad = new("Frame", {
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -18, 1, -118),
+		Size = UDim2.fromOffset(240, 78),
+		BackgroundTransparency = 1,
+		Visible = false,
+	}, gui)
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, touchPad)
+	local function touchButton(label, order, fn)
+		local b = new("TextButton", {
+			Size = UDim2.fromOffset(74, 74),
+			BackgroundColor3 = Color3.fromRGB(14, 22, 32),
+			BackgroundTransparency = 0.12,
+			BorderSizePixel = 0,
+			AutoButtonColor = true,
+			Font = Enum.Font.GothamBlack,
+			TextSize = 13,
+			TextColor3 = Color3.fromRGB(224, 244, 255),
+			Text = label,
+			LayoutOrder = order,
+		}, touchPad)
+		corner(b, 37)
+		stroke(b, Color3.fromRGB(0, 210, 255), 0.35)
+		b.Activated:Connect(function()
+			uiSound(1.1)
+			fn()
+		end)
+		return b
+	end
+	touchButton("SONAR", 1, doSonar)
+	touchButton("CLAP", 2, doClap)
+	touchButton("CROUCH", 3, toggleCrouch)
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)

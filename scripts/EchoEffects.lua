@@ -731,6 +731,20 @@ FinaleEvent.OnClientEvent:Connect(function(kind)
 	end
 end)
 
+--// the director changes act: the house answers with one sound, never two.
+--// a sting on every change would turn the pacing into a metronome.
+local DirectorEvent = ReplicatedStorage:FindFirstChild("DirectorEvent")
+if DirectorEvent then
+	DirectorEvent.OnClientEvent:Connect(function(act, _title, relief)
+		act = tonumber(act) or 1
+		if relief then return end
+		if act >= 2 then
+			playSfx("creak2", nil, 0.55)
+			playSfx("growl", nil, act >= 3 and 0.42 or 0.26)
+		end
+	end)
+end
+
 --// the house itself: random creaks that are NOT a player
 task.spawn(function()
 	while true do

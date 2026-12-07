@@ -88,7 +88,8 @@ class Probe:
         # ---------------- round 1: beacon ----------------
         self.check("intermission ends in a round", self.wait_fresh(), phases(M)[-1])
         inter = [p[1] for p in phases(M) if p[0] == "INTERMISSION"]
-        self.check("intermission counts 20..1", inter[:20] == [str(x) for x in range(20, 0, -1)], inter[:4])
+        # a shorter lobby is a direct retention lever: 15s to the fun, not 20
+        self.check("intermission counts 15..1", inter[:15] == [str(x) for x in range(15, 0, -1)], inter[:4])
 
         # grab the beacon on the very first tick: the 20s hold then finishes
         # before the watcher wakes at 30s, so a corpse can never be the winner
