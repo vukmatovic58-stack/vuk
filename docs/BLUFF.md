@@ -1,4 +1,4 @@
-# BLUFF — the lie duel
+# BLUFF — the lie duel (v2)
 
 **One sentence:** two players, one question, one number — and only one of them is telling the truth.
 
@@ -6,40 +6,69 @@
 
 ---
 
-## The rules
+## The room
 
-1. A question goes up that has a real number answer. **Only the LIAR sees the truth.**
-2. The liar builds a fake number with `-10 / -1 / +1 / +10` and sends it. (20 seconds.)
-3. The reader sees **two cards** — the truth and the lie, shuffled on the server — and taps one. (12 seconds.)
+A television studio, not a dungeon. Bright floor, a lit board over the tables, a marquee **BLUFF** sign, eight floor cans, a three-tier audience bank, and **three tables** in an arc facing the board.
+
+| Table | Theme | Questions |
+|---|---|---|
+| 1 | **THE ROOM** | things you can count by looking: tables, chairs, wall panels, bulbs, lamps, parts |
+| 2 | **THE RULES** | this game's own clock: 20s to lie, 12s to pick, 5 to win, 9 rounds |
+| 3 | **MIXED** | both decks shuffled together |
+
+Walk in, pick a table on the board, sit. When both chairs are full the duel starts by itself. Alone? Press **PLAY THE HOUSE** — or wait 25 seconds and the house takes the empty chair anyway. Every table runs its own duel, so six people can play three matches at once.
+
+## The round
+
+1. **The liar** is shown the true number and builds a fake with `-10 / -1 / +1 / +10`. 20 seconds.
+2. **The reader** watches the liar's hands in the meantime — see the tells below.
+3. Two cards appear, shuffled on the server: the truth and the lie. 12 seconds to pick.
 4. Reader picks the truth → reader scores. Reader picks the lie → liar scores.
-5. Roles swap every round. **First to 5 points** wins, 9 rounds maximum.
-6. The loser of each round is launched out of their seat. That is the punchline, and it is the thing a phone camera catches.
-
-Solo works: with one player in the server, **the empty chair is taken by the house** — it writes believable lies and reads you slightly better than coin-flip. So you can practice alone, and a real second player always beats a bot.
+5. Roles swap. **First to 5** wins, 9 rounds maximum.
+6. The loser is launched out of their chair. That's the punchline and the thing a phone camera catches.
 
 ---
 
-## What makes it different from the "guess" games
+## Detecting the lie (the actual game)
 
-Every game on that shelf asks *"what is the value?"*. BLUFF asks *"can you read this person?"*.
+This is new in v2 and it is the reason the game is about people, not numbers.
 
-- The value is irrelevant. **The lie is written by the other player**, so the answer is a human, not a fact.
-- That means the skill is real and learnable: liars avoid the true number by a *round* distance, they pick numbers that "feel like facts", they panic and drift toward 0 or 100. You learn to spot it. That's the pattern the brain gets to eat.
-- Failure is always attributable — you picked wrong, not the game. Nobody blames the dice.
+**Live tells.** Every press the liar makes is sent to the server, and the server streams the meaningful ones to the other chair while they happen:
 
-## Design checklist it was built against
+- `FIRST THOUGHT: 37` — the number they opened with, before they got clever
+- `CHANGED IT 3 TIMES` — commitment problems
+- `KEPT PUSHING IT UP` / `KEPT PULLING IT DOWN` — the direction they drifted away from the truth
+- `LOCKED IT IN AFTER 14S` or `WROTE IT IN 2S — NO HESITATION` — panic or confidence
+
+**Pattern memory.** The server remembers every lie a player has written this session. After two, the reader gets a gold chip before picking:
+
+> `THEY HAVE LIED LOW 2 TIMES`
+
+People are consistent. A liar who undershoots once undershoots again. Reading that is a skill you can actually get good at, and it makes a rematch worth playing.
+
+**Your own tells, at the reveal.** If you were the liar, the reveal shows what leaked: `YOUR TELLS: CHANGED IT 3 TIMES · KEPT PUSHING IT UP`. You learn to hold still. That's the loop.
+
+**What it is not:** the tells never say which card is true, and no tell can be faked into a free point. They narrow the person, not the answer.
+
+---
+
+## What the hit games taught (research, Dec 2026)
+
+- **Guess The Price** (Siga Siga) is the model for the lobby: *"Sit down at a table, face an opponent... Pick a table: Electronics, Fashion, Cars or Food... Play with friends, or press 'Play Bots' anytime."* Tables as rooms, categories as flavours, bots on tap, chairs and win effects as the long-term collection. Source: <https://www.roblox.com/games/123291844239648/Guess-The-Price>
+- **Game-show set design** puts four things on stage: podiums, a host mark, a **board lit like a lead actor**, and a tiered audience bank facing the set — plus three lighting states (base play, chase for tension, reveal for the payoff). Source: <https://www.lacastlestudios.com/blog/game-show-stage-design-guide/>
+- **Bright blue-and-yellow squares, a glowing marquee border, screens showing names and timers** — the visual grammar people already read as "game show". Source: <https://yuobserver.org/2026/03/lights-camera-chaos-ycdss-game-show-brings-a-live-studio-to-yu/>
+- **On camera, separation and mid-tones win**: keep the presenter off the back wall, avoid fine stripes (they shimmer), run screens at 20–40% brightness. Source: <https://www.virtualstudio.events/guide-set-design-for-camera.html>
+
+## HUD rules it was built against
 
 | Rule (from `docs/RESEARCH.md`) | How BLUFF does it |
 |---|---|
-| Loop in one breath | question → lie → pick → reveal → score |
-| First reward under 2 minutes | first round starts 4s after you sit |
-| Session complete at 5 min | one duel is ~3–5 minutes |
-| Sawtooth difficulty | the liar gets better as you learn them; roles alternate |
-| Visible persistent status | "LIES READ: 62%" and a win/loss record, saved |
-| HUD in the top third | question card top, actions centre, toast under it |
-| 44px+ touch targets | smallest button is 128×72 |
-| Every tap answers | sound + colour on every press |
-| Money = expression only | planned: titles/table skins. Nothing that decides a duel |
+| Nothing you must touch in the bottom third | question top, pads centre, reveal banner only at the bottom |
+| 44px+ touch targets | step buttons 128×70, cards 310×196, SIT 104×52 |
+| Scale, never raw pixels | every panel carries a `UIScale` refit to the viewport each frame — the phone gets the same layout at ~0.5× |
+| Max 4 permanent items | wordmark + theme chip, five score pips, question card, timer |
+| Every tap answers | sound blip + colour change + value change on every press |
+| Persistent status | win/loss record and cards-read % on the end card, saved in DataStore |
 
 ---
 
@@ -47,93 +76,30 @@ Every game on that shelf asks *"what is the value?"*. BLUFF asks *"can you read 
 
 **Do not paste this into the ECHO place.** Two games in one place fight over the camera and the HUD. Make a new place.
 
-1. Studio → **New** → **Baseplate** → save it under a new name (e.g. *Bluff*).
-2. **Home → Game Settings → Security → Allow HTTP Requests** → on.
-3. **View → Command Bar**, paste this, press **Enter**:
+### Fastest: the port 8099 page
 
-```lua
-local Http = game:GetService("HttpService")
-local URL = "https://raw.githubusercontent.com/vukmatovic58-stack/vuk/arena/1cb90539-vuk/live/bluff.json"
+1. Studio → **New → Baseplate**, save it as *Bluff*.
+2. Open the live preview for **port 8099** (page titled *BLUFF — build files*).
+3. Plugins → **Arena Builder** → **Copy** block 1 on the page → click the plugin box → **Ctrl+A**, **Ctrl+V** → **Build into Game** → *Created 1*.
+4. Repeat for blocks **2** and **3**. Then **Play**.
 
-local function parentFor(path)
-	if string.find(string.lower(path), "starterplayer") then
-		return game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
-	end
-	return game:GetService("ServerScriptService")
-end
+This route needs no file downloads and no *Allow HTTP Requests* — the plugin only writes scripts.
 
-local function apply(bundle)
-	local n = 0
-	for _, item in ipairs(bundle.scripts or {}) do
-		local parent = parentFor(item.parent or "")
-		local target = parent and parent:FindFirstChild(item.name)
-		if target and target:IsA("LuaSourceContainer") then
-			if target.Source ~= item.source then
-				target.Source = item.source
-				n = n + 1
-			end
-		elseif parent then
-			local inst = Instance.new(item.class or "Script")
-			inst.Name = item.name
-			inst.Source = item.source
-			inst.Parent = parent
-			n = n + 1
-		end
-	end
-	return n
-end
+### Long way: the self-updating pipe
 
-local ok0, first = pcall(function() return Http:GetAsync(URL, true) end)
-if not ok0 then
-	warn("[BLUFF LIVE] FAILED: " .. tostring(first))
-	warn("[BLUFF LIVE] -> Game Settings > Security > Allow HTTP Requests")
-else
-	print("[BLUFF LIVE] connected")
-	local n = apply(Http:JSONDecode(first))
-	print("[BLUFF LIVE] first sync: " .. n .. " script(s) written")
-	while true do
-		task.wait(5)
-		local ok, body = pcall(function() return Http:GetAsync(URL, true) end)
-		if ok then
-			local ok2, b = pcall(function() return Http:JSONDecode(body) end)
-			if ok2 then
-				local c = apply(b)
-				if c > 0 then print("[BLUFF LIVE] " .. c .. " script(s) updated") end
-			end
-		end
-	end
-end
-```
-
-4. Output should say `[BLUFF LIVE] connected` then `first sync: 3 script(s) written`.
-5. Press **Play**.
-
-From then on the same pipe we already use updates BLUFF too — I push, your place follows.
-
----
-
-## Fastest install: the port 8099 page (no files, no HTTP setting)
-
-`python3 tools/serve8099.py` serves a page on **port 8099** with the three JSON blocks pre-filled:
-
-1. Open the live preview for port **8099** (the page titled *BLUFF — build files*).
-2. Plugins tab → **Arena Builder**.
-3. Click **Copy** on block 1 → click in the plugin box → **Ctrl+A**, **Ctrl+V** → **Build into Game**.
-4. Same for blocks 2 and 3. Then **Play**.
-
-This route never touches disk and does not need *Allow HTTP Requests* — the plugin only writes scripts.
+Game Settings → Security → **Allow HTTP Requests**, then paste the poller snippet (the big code block in the older install notes) into the Command Bar once. It watches `live/bluff.json` and rewrites the three scripts every 5 seconds, so every push I make lands in your place automatically.
 
 ---
 
 ## Testing it
 
-- **Alone:** press Play, sit down, you'll be the liar half the time and the reader half the time. The house takes the other chair.
-- **Two players:** open **Test → Clients and Servers → 2 players**, press Start. One device is the liar, one is the reader.
-- **Phone:** Test → Device → iPhone. The step buttons are 128×72; the cards are 320×200.
+- **Alone:** Play, pick a table, press **PLAY THE HOUSE**. You'll be liar on odd rounds, reader on even.
+- **Two players:** Test → *Clients and Servers → 2 players* → both sit at table 1.
+- **Phone:** Test → Device → iPhone. Everything that matters is in the top two-thirds.
 
-## Known limits (v1)
+## Known limits (v2)
 
-- Rooms are not paired — everyone in the place shares one table (2 seats). A queue system is the next step if it's ever full.
-- The bot does not learn your tells. A "house that remembers how you play" is the obvious v2.
-- Questions are about the room we build, so they're all answerable by looking. Real-world trivia needs a data source and a licence.
-- No audio beyond UI clicks — no voice, no music. Deliberate: silence makes the reveal land.
+- Bots don't yet learn *your* patterns — the house lies wide and reads you at 52%. A house that remembers is the obvious next step.
+- No audio beyond UI clicks. Deliberate: silence makes the reveal land.
+- The studio has no crowd NPCs; the audience bank is empty seating (no assets to upload).
+- One DataStore key per player (`BluffProfiles_v1`): wins, losses, cards read, hits.
