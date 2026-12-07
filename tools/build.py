@@ -1,6 +1,11 @@
 import json, os, sys
 from minify import minify
 
+try:
+    import exportsync
+except Exception:
+    exportsync = None
+
 SRC = "scripts"
 OUT = "build"
 FILES = [
@@ -35,3 +40,7 @@ for stem, name, parent, cls in FILES:
         json.dump(bundle, f, indent=1, ensure_ascii=True)
         f.write("\n")
     print(stem, "lua", len(lua), "bytes |", "json", os.path.getsize(stem + ".json"), "bytes")
+
+# keep the Script Sync tree in step with the bundles
+if exportsync:
+    exportsync.main()
