@@ -25,6 +25,27 @@ atmo.Density, atmo.Haze, atmo.Glare = 0.28, 1.2, 0.15
 atmo.Color, atmo.Decay = Color3.fromRGB(150, 160, 180), Color3.fromRGB(70, 72, 88)
 atmo.Parent = Lighting
 
+--// realistic light needs three things Roblox does not give you by default:
+--// soft shadows, environment bounce, and a lens that reacts to bright sources.
+--// all of it is guarded because a published place can run an older engine build.
+pcall(function()
+	Lighting.GlobalShadows = true
+	Lighting.ShadowSoftness = 0.42
+	Lighting.EnvironmentDiffuseScale = 0.55
+	Lighting.EnvironmentSpecularScale = 0.65
+end)
+pcall(function()
+	local dof = Lighting:FindFirstChild("EchoDOF") or Instance.new("DepthOfFieldEffect")
+	dof.Name = "EchoDOF"
+	dof.NearIntensity, dof.FarIntensity = 0.04, 0.22
+	dof.FocusDistance, dof.InFocusRadius = 34, 22
+	dof.Parent = Lighting
+	local rays = Lighting:FindFirstChild("EchoRays") or Instance.new("SunRaysEffect")
+	rays.Name = "EchoRays"
+	rays.Intensity, rays.Spread = 0.09, 0.5
+	rays.Parent = Lighting
+end)
+
 local function makePart(parent, name, size, pos, mat, col)
 	local p = Instance.new("Part")
 	p.Name, p.Size, p.Position = name, size, pos

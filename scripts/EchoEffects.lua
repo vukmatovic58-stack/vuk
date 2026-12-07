@@ -914,19 +914,38 @@ end
 local NEUTRAL = {}
 
 -- the clap: both hands sweep out, then whip together in front of the chest
+--// the clap is the one move the whole game reads, so it gets real animation
+--// timing instead of a single arm swing: a 70 ms anticipation that moves away
+--// from the hit, a 32 ms snap into contact, a held impact frame, then a spring
+--// back through an overshoot.  hands lead, wrists drag behind them.
 local CLAP_WIND = pose{
-	shR = { p = -20, r = -16 }, shL = { p = -20, r = 16 },
-	elbR = { p = 26 }, elbL = { p = 26 },
-	waist = { p = -7 }, neck = { p = -5 },
-	root = { dy = 0.06, dz = 0.03 },
+	shR = { p = -26, r = -28, y = -10 }, shL = { p = -26, r = 28, y = 10 },
+	elbR = { p = 36, y = -8 }, elbL = { p = 36, y = 8 },
+	wrR = { p = -16, y = 12 }, wrL = { p = -16, y = -12 },
+	waist = { p = -9, y = -5 }, neck = { p = -7, y = 3 },
+	hipR = { p = -5 }, hipL = { p = -5 },
+	kneeR = { p = 7 }, kneeL = { p = 7 },
+	root = { dy = 0.06, dz = 0.05 },
 }
 local CLAP_HIT = pose{
-	shR = { p = 74, r = -36 }, shL = { p = 74, r = 36 },
-	elbR = { p = 48 }, elbL = { p = 48 },
-	waist = { p = 13 }, neck = { p = 11 },
-	hipR = { p = 10 }, hipL = { p = 10 },
-	kneeR = { p = -16 }, kneeL = { p = -16 },
-	root = { dy = -0.22, dz = -0.05 },
+	shR = { p = 68, r = -32, y = 16 }, shL = { p = 68, r = 32, y = -16 },
+	elbR = { p = 56 }, elbL = { p = 56 },
+	wrR = { p = 24, y = -10 }, wrL = { p = 24, y = 10 },
+	waist = { p = 17, y = 4 }, neck = { p = 15, y = -3 },
+	hipR = { p = 13 }, hipL = { p = 13 },
+	kneeR = { p = -19 }, kneeL = { p = -19 },
+	ankR = { p = 9 }, ankL = { p = 9 },
+	root = { dy = -0.27, dz = -0.06 },
+}
+--// follow through: the arms bounce back past the hit and the chest rebounds,
+--// which is what makes the stop read as mass instead of a frozen pose
+local CLAP_RECOIL = pose{
+	shR = { p = 38, r = -21, y = -4 }, shL = { p = 38, r = 21, y = 4 },
+	elbR = { p = 30 }, elbL = { p = 30 },
+	wrR = { p = -8 }, wrL = { p = -8 },
+	waist = { p = 3 }, neck = { p = 5 },
+	hipR = { p = 2 }, hipL = { p = 2 },
+	root = { dy = -0.09, dz = 0.02 },
 }
 local CLAP_SETTLE = pose{
 	shR = { p = 32, r = -15 }, shL = { p = 32, r = 15 },
@@ -1028,14 +1047,18 @@ local CROUCH_R6 = pose{
 
 local CLIPS = {
 	clap = {
-		dur = 0.44, hit = 0.145, hold = 0.045,
+		--// keys are in pose time; anything after `hit` is shifted by `hold`, so
+		--// the real beats are: 70 ms wind-up, 150 ms contact, 70 ms frozen
+		--// impact, 70 ms recoil overshoot, then 250 ms of settle.  0.54 s total.
+		dur = 0.54, hit = 0.150, hold = 0.070,
 		poses = {
-			{ t = 0.00, pose = NEUTRAL },
-			{ t = 0.075, pose = CLAP_WIND, ease = "outQuad" },
-			{ t = 0.145, pose = CLAP_HIT, ease = "inQuad" },
-			{ t = 0.250, pose = CLAP_HIT },
-			{ t = 0.330, pose = CLAP_SETTLE, ease = "backOut" },
-			{ t = 0.440, pose = NEUTRAL, ease = "outQuad" },
+			{ t = 0.000, pose = NEUTRAL },
+			{ t = 0.070, pose = CLAP_WIND, ease = "outQuad" },
+			{ t = 0.150, pose = CLAP_HIT, ease = "inQuad" },
+			{ t = 0.220, pose = CLAP_HIT },
+			{ t = 0.290, pose = CLAP_RECOIL, ease = "backOut" },
+			{ t = 0.370, pose = CLAP_SETTLE, ease = "outQuad" },
+			{ t = 0.470, pose = NEUTRAL, ease = "inOutQuad" },
 		},
 	},
 	pulse = {
