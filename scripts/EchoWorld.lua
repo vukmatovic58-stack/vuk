@@ -1,0 +1,555 @@
+--// ===================================================================
+--//  ECHO SCULPTOR 4.0   |   ServerScriptService/EchoWorld
+--//  Builds the lobby, the dark arena and the Watcher. Runs first.
+--// ===================================================================
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+--// ---------- world cleanup ----------
+Players.RespawnTime = 1.5
+local bp = Workspace:FindFirstChild("Baseplate")
+if bp then bp:Destroy() end
+for _, o in ipairs(Workspace:GetChildren()) do
+	if o:IsA("SpawnLocation") then o:Destroy() end
+end
+pcall(function() Lighting.Technology = Enum.Technology.Future end)
+Lighting.ClockTime = 0
+local bloom = Instance.new("BloomEffect")
+bloom.Intensity, bloom.Size, bloom.Threshold, bloom.Parent = 0.85, 26, 1.05, Lighting
+local cc = Instance.new("ColorCorrectionEffect")
+cc.Contrast, cc.Saturation, cc.Brightness, cc.Parent = 0.12, 0.1, 0, Lighting
+local atmo = Instance.new("Atmosphere")
+atmo.Density, atmo.Haze, atmo.Glare = 0.28, 1.2, 0.15
+atmo.Color, atmo.Decay = Color3.fromRGB(150, 160, 180), Color3.fromRGB(70, 72, 88)
+atmo.Parent = Lighting
+
+local function makePart(parent, name, size, pos, mat, col)
+	local p = Instance.new("Part")
+	p.Name, p.Size, p.Position = name, size, pos
+	p.Anchored, p.Material, p.Color = true, mat, col
+	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+--// ===================================================================
+--//  LOBBY  (100 x 100 at Y = 60 - the waiting room, rebuilt)
+--//  One clear route: spawn -> ready pads -> the gate to the house.
+--//  Everything else lives at the sides: shop, board, campfire, climb.
+--// ===================================================================
+local lobby = Instance.new("Folder")
+lobby.Name, lobby.Parent = "Lobby", Workspace
+
+local DARKWALL = Color3.fromRGB(30, 34, 42)
+local FLOORCOL = Color3.fromRGB(44, 38, 34)
+local trimCol = Color3.fromRGB(0, 160, 220)
+
+makePart(lobby, "LobbyFloor", Vector3.new(100, 2, 100), Vector3.new(0, 60, 0), Enum.Material.WoodPlanks, FLOORCOL)
+makePart(lobby, "LobbyTrimN", Vector3.new(96, 0.24, 1.4), Vector3.new(0, 61.06, -48), Enum.Material.Neon, trimCol)
+makePart(lobby, "LobbyTrimS", Vector3.new(96, 0.24, 1.4), Vector3.new(0, 61.06, 48), Enum.Material.Neon, trimCol)
+makePart(lobby, "LobbyTrimW", Vector3.new(1.4, 0.24, 96), Vector3.new(-48, 61.06, 0), Enum.Material.Neon, trimCol)
+makePart(lobby, "LobbyTrimE", Vector3.new(1.4, 0.24, 96), Vector3.new(48, 61.06, 0), Enum.Material.Neon, trimCol)
+makePart(lobby, "LobbyCeil", Vector3.new(100, 2, 100), Vector3.new(0, 90, 0), Enum.Material.SmoothPlastic, Color3.fromRGB(20, 22, 28))
+makePart(lobby, "LobbyWallA", Vector3.new(100, 30, 2), Vector3.new(0, 75, 50), Enum.Material.SmoothPlastic, DARKWALL)
+makePart(lobby, "LobbyWallB", Vector3.new(100, 30, 2), Vector3.new(0, 75, -50), Enum.Material.SmoothPlastic, DARKWALL)
+makePart(lobby, "LobbyWallC", Vector3.new(2, 30, 100), Vector3.new(-50, 75, 0), Enum.Material.SmoothPlastic, DARKWALL)
+makePart(lobby, "LobbyWallD", Vector3.new(2, 30, 100), Vector3.new(50, 75, 0), Enum.Material.SmoothPlastic, DARKWALL)
+for _, p in ipairs({ Vector3.new(-42, 75, -42), Vector3.new(42, 75, -42), Vector3.new(-42, 75, 42), Vector3.new(42, 75, 42) }) do
+	makePart(lobby, "Pillar", Vector3.new(4, 28, 4), p, Enum.Material.SmoothPlastic, Color3.fromRGB(54, 62, 78))
+end
+
+--// a dark disc in the middle of the floor, so the spawn reads as a stage
+local stage = Instance.new("Part")
+stage.Name = "StageDisc"
+stage.Shape = Enum.PartType.Cylinder
+stage.Size = Vector3.new(0.3, 34, 34)
+stage.CFrame = CFrame.new(0, 61.15, 20) * CFrame.Angles(0, 0, math.rad(90))
+stage.Anchored, stage.CanCollide, stage.Material = true, false, Enum.Material.SmoothPlastic
+stage.Color = Color3.fromRGB(18, 22, 30)
+stage.Parent = lobby
+for i = 1, 24 do
+	local a = (i / 24) * math.pi * 2
+	local tick = makePart(lobby, "StageTick", Vector3.new(1.4, 0.12, 0.5), Vector3.new(math.cos(a) * 17.2, 61.34, 20 + math.sin(a) * 17.2), Enum.Material.Neon, Color3.fromRGB(0, 190, 255))
+	tick.CFrame = CFrame.new(tick.Position) * CFrame.Angles(0, -a, 0)
+	tick.Transparency = 0.25
+	tick.CanCollide = false
+end
+
+for _, pos in ipairs({ Vector3.new(-30, 89.4, -30), Vector3.new(30, 89.4, -30), Vector3.new(-30, 89.4, 30), Vector3.new(30, 89.4, 30) }) do
+	local panel = makePart(lobby, "CeilLight", Vector3.new(14, 0.4, 14), pos, Enum.Material.Neon, Color3.fromRGB(255, 246, 226))
+	panel.Transparency = 0.55
+	local cl = Instance.new("PointLight")
+	cl.Color, cl.Range, cl.Brightness, cl.Parent = Color3.fromRGB(255, 240, 214), 62, 1.15, panel
+end
+
+local spawnLoc = Instance.new("SpawnLocation")
+spawnLoc.Name = "LobbySpawn"
+spawnLoc.Size, spawnLoc.CFrame = Vector3.new(14, 1, 14), CFrame.new(0, 61.5, 26)
+spawnLoc.Anchored, spawnLoc.Neutral, spawnLoc.Duration = true, true, 0
+spawnLoc.Transparency, spawnLoc.CanCollide, spawnLoc.Parent = 1, false, lobby
+
+--// ---------- THE GATE  (dead ahead of the spawn - the way in) ----------
+local gate = Instance.new("Model")
+gate.Name = "TheGate"
+gate.Parent = lobby
+
+makePart(gate, "GatePillarL", Vector3.new(3.4, 22, 3.4), Vector3.new(-12.5, 72, -46), Enum.Material.Slate, Color3.fromRGB(34, 38, 48))
+makePart(gate, "GatePillarR", Vector3.new(3.4, 22, 3.4), Vector3.new(12.5, 72, -46), Enum.Material.Slate, Color3.fromRGB(34, 38, 48))
+makePart(gate, "GateLintel", Vector3.new(31, 3.4, 3.4), Vector3.new(0, 81.5, -46), Enum.Material.Slate, Color3.fromRGB(34, 38, 48))
+local gateVoid = makePart(gate, "GateVoid", Vector3.new(21, 18, 1), Vector3.new(0, 71.5, -47.4), Enum.Material.SmoothPlastic, Color3.fromRGB(6, 6, 9))
+gateVoid.CanCollide = true
+makePart(gate, "GateRimL", Vector3.new(0.4, 18, 0.4), Vector3.new(-10.4, 71.5, -46.2), Enum.Material.Neon, Color3.fromRGB(255, 46, 40))
+makePart(gate, "GateRimR", Vector3.new(0.4, 18, 0.4), Vector3.new(10.4, 71.5, -46.2), Enum.Material.Neon, Color3.fromRGB(255, 46, 40))
+makePart(gate, "GateRimT", Vector3.new(21, 0.4, 0.4), Vector3.new(0, 80.4, -46.2), Enum.Material.Neon, Color3.fromRGB(255, 46, 40))
+local gateGlow = makePart(gate, "GateGlow", Vector3.new(16, 0.5, 0.5), Vector3.new(0, 79.2, -44.6), Enum.Material.Neon, Color3.fromRGB(255, 60, 50))
+gateGlow.Transparency = 0.35
+local gateLight = Instance.new("PointLight")
+gateLight.Color, gateLight.Range, gateLight.Brightness, gateLight.Parent = Color3.fromRGB(255, 60, 50), 34, 1.4, gateGlow
+
+local gateSignPart = makePart(gate, "GateSign", Vector3.new(30, 6, 0.6), Vector3.new(0, 86.5, -46.6), Enum.Material.SmoothPlastic, Color3.fromRGB(14, 16, 20))
+local gateFace = Instance.new("SurfaceGui")
+gateFace.Face = Enum.NormalId.Back
+gateFace.CanvasSize = Vector2.new(600, 120)
+gateFace.LightInfluence = 0
+gateFace.Parent = gateSignPart
+local gateTitle = Instance.new("TextLabel")
+gateTitle.Size = UDim2.new(1, 0, 0.62, 0)
+gateTitle.BackgroundTransparency = 1
+gateTitle.Font = Enum.Font.GothamBlack
+gateTitle.TextScaled = true
+gateTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+gateTitle.Text = "THE HOUSE"
+gateTitle.Parent = gateFace
+local gateSub = Instance.new("TextLabel")
+gateSub.Position = UDim2.fromScale(0, 0.64)
+gateSub.Size = UDim2.new(1, 0, 0.3, 0)
+gateSub.BackgroundTransparency = 1
+gateSub.Font = Enum.Font.GothamBold
+gateSub.TextScaled = true
+gateSub.TextColor3 = Color3.fromRGB(255, 96, 84)
+gateSub.Text = "DOORS OPEN WHEN THE ROUND STARTS"
+gateSub.Parent = gateFace
+
+--// ---------- READY PADS  (stand here while you wait) ----------
+local padModel = Instance.new("Model")
+padModel.Name = "ReadyPads"
+padModel.Parent = lobby
+local pads = {}
+for i = 1, 8 do
+	local x = -28 + (i - 1) * 8
+	local pad = makePart(padModel, "Pad" .. i, Vector3.new(6, 0.4, 6), Vector3.new(x, 61.2, -33), Enum.Material.Neon, Color3.fromRGB(0, 120, 170))
+	pad.Transparency = 0.4
+	pads[i] = pad
+	pad.Touched:Connect(function(hit)
+		local hum = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+		if not hum then return end
+		pad.Color = Color3.fromRGB(255, 140, 30)
+		pad.Transparency = 0.05
+	end)
+	pad.TouchEnded:Connect(function(hit)
+		local hum = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+		if not hum then return end
+		pad.Color = Color3.fromRGB(0, 120, 170)
+		pad.Transparency = 0.4
+	end)
+end
+
+--// ---------- CAMPFIRE  (where people sit and wait) ----------
+local fire = Instance.new("Model")
+fire.Name = "Campfire"
+fire.Parent = lobby
+for i = 1, 8 do
+	local a = (i / 8) * math.pi * 2
+	makePart(fire, "Stone", Vector3.new(1.8, 1.1, 1.8), Vector3.new(-28 + math.cos(a) * 4.4, 61.4, 26 + math.sin(a) * 4.4), Enum.Material.Cobblestone, Color3.fromRGB(52, 52, 58))
+end
+local fireCore = makePart(fire, "FireCore", Vector3.new(2.6, 1.4, 2.6), Vector3.new(-28, 61.9, 26), Enum.Material.Neon, Color3.fromRGB(255, 138, 40))
+local fireLight = Instance.new("PointLight")
+fireLight.Color, fireLight.Range, fireLight.Brightness, fireLight.Parent = Color3.fromRGB(255, 150, 60), 34, 2.2, fireCore
+for i = 0, 3 do
+	local a = (i / 4) * math.pi * 2 + 0.4
+	local log = makePart(fire, "Seat", Vector3.new(6, 0.8, 1.6), Vector3.new(-28 + math.cos(a) * 7.6, 61.6, 26 + math.sin(a) * 7.6), Enum.Material.Wood, Color3.fromRGB(64, 44, 30))
+	log.CFrame = CFrame.new(log.Position) * CFrame.Angles(0, -a, 0)
+end
+task.spawn(function()
+	while true do
+		local b = 1.7 + math.random() * 1.1
+		if fireLight.Parent then
+			fireLight.Brightness = b
+			fireCore.Size = Vector3.new(2.4 + math.random() * 0.5, 1.2 + math.random() * 0.5, 2.4 + math.random() * 0.5)
+		end
+		task.wait(0.12)
+	end
+end)
+
+--// ---------- THE CLIMB  (something to do while you wait) ----------
+local climb = Instance.new("Model")
+climb.Name = "TheClimb"
+climb.Parent = lobby
+local steps = {
+	Vector3.new(-34, 62.4, 32),
+	Vector3.new(-40, 64.4, 24),
+	Vector3.new(-44, 66.4, 14),
+	Vector3.new(-40, 68.4, 4),
+	Vector3.new(-34, 70.4, -6),
+}
+for i, pos in ipairs(steps) do
+	local step = makePart(climb, "Step" .. i, Vector3.new(7, 0.6, 7), pos, Enum.Material.Metal, Color3.fromRGB(40, 46, 56))
+	step.Material = Enum.Material.SmoothPlastic
+	local rim = makePart(climb, "StepRim" .. i, Vector3.new(7.4, 0.2, 7.4), pos + Vector3.new(0, 0.3, 0), Enum.Material.Neon, Color3.fromRGB(0, 200, 255))
+	rim.Transparency = 0.25
+end
+local topDeck = makePart(climb, "TopDeck", Vector3.new(14, 0.6, 14), Vector3.new(-28, 71.4, -16), Enum.Material.SmoothPlastic, Color3.fromRGB(30, 34, 44))
+makePart(climb, "TopRim", Vector3.new(14.4, 0.2, 14.4), Vector3.new(-28, 71.75, -16), Enum.Material.Neon, Color3.fromRGB(255, 200, 60))
+local trophy = makePart(climb, "Trophy", Vector3.new(2, 3, 2), Vector3.new(-28, 73.6, -16), Enum.Material.Neon, Color3.fromRGB(255, 214, 90))
+local trophyLight = Instance.new("PointLight")
+trophyLight.Color, trophyLight.Range, trophyLight.Brightness, trophyLight.Parent = Color3.fromRGB(255, 210, 120), 26, 1.6, trophy
+local trophyBoard = Instance.new("BillboardGui")
+trophyBoard.Adornee = trophy
+trophyBoard.Size = UDim2.fromOffset(420, 90)
+trophyBoard.StudsOffsetWorldSpace = Vector3.new(0, 3, 0)
+trophyBoard.MaxDistance = 90
+trophyBoard.AlwaysOnTop = false
+trophyBoard.Parent = trophy
+local trophyText = Instance.new("TextLabel")
+trophyText.Size = UDim2.fromScale(1, 1)
+trophyText.BackgroundTransparency = 1
+trophyText.Font = Enum.Font.GothamBlack
+trophyText.TextScaled = true
+trophyText.TextColor3 = Color3.fromRGB(255, 224, 140)
+trophyText.TextStrokeTransparency = 0.4
+trophyText.Text = "YOU CLIMBED IT BLINDFOLDED NEXT TIME"
+trophyText.Parent = trophyBoard
+
+--// ===================================================================
+--//  THE SHOP KIOSK  (walk up, press E, the panel opens)
+--// ===================================================================
+for _, obj in ipairs(Workspace:GetChildren()) do
+	if obj:IsA("Model") and string.find(string.lower(obj.Name), "shop") then
+		obj:Destroy()
+	end
+end
+
+local kiosk = Instance.new("Model")
+kiosk.Name = "ShopKiosk"
+kiosk.Parent = lobby
+
+local counter = makePart(kiosk, "Counter", Vector3.new(26, 4.2, 9), Vector3.new(30, 63.1, -42.5), Enum.Material.WoodPlanks, Color3.fromRGB(58, 42, 30))
+makePart(kiosk, "CounterTop", Vector3.new(28, 0.6, 11), Vector3.new(30, 65.5, -42.5), Enum.Material.SmoothPlastic, Color3.fromRGB(255, 122, 0))
+makePart(kiosk, "CounterLip", Vector3.new(28, 0.25, 0.5), Vector3.new(30, 65.5, -37.2), Enum.Material.Neon, Color3.fromRGB(255, 170, 70))
+makePart(kiosk, "Backboard", Vector3.new(28, 11, 0.8), Vector3.new(30, 72, -48.2), Enum.Material.SmoothPlastic, Color3.fromRGB(255, 122, 0))
+
+local face = Instance.new("SurfaceGui")
+face.Name = "KioskFace"
+face.Face = Enum.NormalId.Back
+face.CanvasSize = Vector2.new(560, 220)
+face.LightInfluence = 0
+face.Parent = kiosk.Backboard
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0.62, 0)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBold
+title.TextScaled = true
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Text = "SHOP"
+title.Parent = face
+local sub = Instance.new("TextLabel")
+sub.Position = UDim2.fromScale(0, 0.64)
+sub.Size = UDim2.new(1, 0, 0.3, 0)
+sub.BackgroundTransparency = 1
+sub.Font = Enum.Font.GothamBold
+sub.TextScaled = true
+sub.TextColor3 = Color3.fromRGB(80, 32, 0)
+sub.Text = "PRESS  E"
+sub.Parent = face
+
+for _, x in ipairs({ 21, 39 }) do
+	local spot = Instance.new("SpotLight")
+	spot.Face = Enum.NormalId.Bottom
+	spot.Angle, spot.Range, spot.Brightness = 80, 26, 2.2
+	spot.Color = Color3.fromRGB(255, 196, 140)
+	local holder = makePart(kiosk, "KioskLamp", Vector3.new(2, 0.6, 2), Vector3.new(x, 84, -44), Enum.Material.Neon, Color3.fromRGB(255, 214, 170))
+	holder.Transparency = 0.1
+	spot.Parent = holder
+end
+
+local prompt = Instance.new("ProximityPrompt")
+prompt.ActionText = "OPEN SHOP"
+prompt.ObjectText = "ECHO SCULPTOR"
+prompt.KeyboardKeyCode = Enum.KeyCode.E
+prompt.HoldDuration = 0
+prompt.MaxActivationDistance = 14
+prompt.RequiresLineOfSight = false
+prompt.Style = Enum.ProximityPromptStyle.Default
+prompt.Parent = counter
+prompt.Triggered:Connect(function(plr)
+	local ShopEvent = ReplicatedStorage:FindFirstChild("ShopEvent")
+	if ShopEvent then
+		ShopEvent:FireClient(plr, "__open")
+	end
+end)
+
+--// ---------- TOP ECHOES BOARD  (live coin leaderboard) ----------
+local boardAnchor = makePart(lobby, "BoardAnchor", Vector3.new(1, 1, 1), Vector3.new(46, 74, 4), Enum.Material.SmoothPlastic, Color3.fromRGB(10, 12, 16))
+boardAnchor.Transparency = 1
+boardAnchor.CanCollide = false
+boardAnchor.CanQuery = false
+
+local boardGui = Instance.new("BillboardGui")
+boardGui.Name = "TopEchoes"
+boardGui.Adornee = boardAnchor
+boardGui.Size = UDim2.fromOffset(430, 330)
+boardGui.MaxDistance = 140
+boardGui.AlwaysOnTop = false
+boardGui.Parent = boardAnchor
+
+local boardFrame = Instance.new("Frame")
+boardFrame.Size = UDim2.fromScale(1, 1)
+boardFrame.BackgroundColor3 = Color3.fromRGB(14, 17, 24)
+boardFrame.BackgroundTransparency = 0.15
+boardFrame.BorderSizePixel = 0
+boardFrame.Parent = boardGui
+local boardCorner = Instance.new("UICorner")
+boardCorner.CornerRadius = UDim.new(0, 12)
+boardCorner.Parent = boardFrame
+local boardStroke = Instance.new("UIStroke")
+boardStroke.Color = Color3.fromRGB(0, 190, 255)
+boardStroke.Transparency = 0.4
+boardStroke.Thickness = 2
+boardStroke.Parent = boardFrame
+local boardTitle = Instance.new("TextLabel")
+boardTitle.Position = UDim2.fromOffset(0, 12)
+boardTitle.Size = UDim2.new(1, 0, 0, 34)
+boardTitle.BackgroundTransparency = 1
+boardTitle.Font = Enum.Font.GothamBlack
+boardTitle.TextSize = 26
+boardTitle.TextColor3 = Color3.fromRGB(255, 214, 80)
+boardTitle.Text = "TOP ECHOES"
+boardTitle.Parent = boardFrame
+local boardRows = {}
+for i = 1, 7 do
+	local row = Instance.new("TextLabel")
+	row.Position = UDim2.fromOffset(24, 50 + (i - 1) * 34)
+	row.Size = UDim2.new(1, -48, 0, 30)
+	row.BackgroundTransparency = 1
+	row.Font = Enum.Font.GothamBold
+	row.TextSize = 19
+	row.TextXAlignment = Enum.TextXAlignment.Left
+	row.TextColor3 = (i == 1) and Color3.fromRGB(255, 226, 140) or Color3.fromRGB(200, 215, 235)
+	row.Text = "---"
+	row.Parent = boardFrame
+	boardRows[i] = row
+end
+
+task.spawn(function()
+	while true do
+		local list = {}
+		for _, plr in ipairs(Players:GetPlayers()) do
+			local ls = plr:FindFirstChild("leaderstats")
+			local coins = ls and ls:FindFirstChild("Coins")
+			if coins then
+				table.insert(list, { name = plr.Name, coins = coins.Value })
+			end
+		end
+		table.sort(list, function(a, b)
+			return a.coins > b.coins
+		end)
+		for i = 1, 7 do
+			local row = boardRows[i]
+			if row and row.Parent then
+				local entry = list[i]
+				if entry then
+					row.Text = i .. ".  " .. entry.name .. "    " .. tostring(entry.coins) .. " coins"
+				else
+					row.Text = i .. ".  ---"
+				end
+			end
+		end
+		task.wait(2)
+	end
+end)
+
+--// ---------- loose crates (things to shove around) ----------
+local crates = Instance.new("Model")
+crates.Name = "Crates"
+crates.Parent = lobby
+for i = 1, 6 do
+	local c = Instance.new("Part")
+	c.Name = "Crate" .. i
+	c.Size = Vector3.new(2.4, 2.4, 2.4)
+	c.Position = Vector3.new(38 + (i % 2) * 2.6, 62.6 + math.floor((i - 1) / 2) * 2.5, 32 + ((i % 3) - 1) * 2.6)
+	c.Material = Enum.Material.WoodPlanks
+	c.Color = Color3.fromRGB(88, 62, 38)
+	c.Anchored = false
+	c.CanCollide = true
+	c.Parent = crates
+end
+
+--// ---------- something nobody is supposed to find ----------
+local alcove = makePart(lobby, "Alcove", Vector3.new(1, 9, 9), Vector3.new(-48.4, 66, -30), Enum.Material.SmoothPlastic, Color3.fromRGB(8, 8, 11))
+alcove.CanCollide = false
+local glyph = makePart(lobby, "Glyph", Vector3.new(0.4, 3.4, 0.4), Vector3.new(-47.4, 66, -30), Enum.Material.Neon, Color3.fromRGB(178, 120, 255))
+glyph.CanCollide = false
+local glyphGui = Instance.new("BillboardGui")
+glyphGui.Adornee = glyph
+glyphGui.Size = UDim2.fromOffset(300, 60)
+glyphGui.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
+glyphGui.MaxDistance = 30
+glyphGui.AlwaysOnTop = false
+glyphGui.Parent = glyph
+local glyphText = Instance.new("TextLabel")
+glyphText.Size = UDim2.fromScale(1, 1)
+glyphText.BackgroundTransparency = 1
+glyphText.Font = Enum.Font.GothamBold
+glyphText.TextScaled = true
+glyphText.TextColor3 = Color3.fromRGB(198, 156, 255)
+glyphText.TextStrokeTransparency = 0.5
+glyphText.Text = "IT COUNTED YOUR STEPS TOO"
+glyphText.Parent = glyphGui
+
+--// ===================================================================
+--//  ARENA  (200 x 360, pitch black, scalable)
+--// ===================================================================
+local arena = Instance.new("Model")
+arena.Name = "HouseMap"
+arena.Parent = Workspace
+
+local floorPart = makePart(arena, "HouseFloor", Vector3.new(200, 2, 360), Vector3.new(0, 0, -160), Enum.Material.WoodPlanks, Color3.fromRGB(70, 50, 35))
+makePart(arena, "HouseCeiling", Vector3.new(200, 2, 360), Vector3.new(0, 26, -160), Enum.Material.SmoothPlastic, Color3.fromRGB(25, 28, 36))
+makePart(arena, "WallBack", Vector3.new(200, 26, 2), Vector3.new(0, 13, 20), Enum.Material.SmoothPlastic, Color3.fromRGB(35, 38, 48))
+makePart(arena, "WallFront", Vector3.new(200, 26, 2), Vector3.new(0, 13, -340), Enum.Material.SmoothPlastic, Color3.fromRGB(35, 38, 48))
+makePart(arena, "WallLeft", Vector3.new(2, 26, 360), Vector3.new(-100, 13, -160), Enum.Material.SmoothPlastic, Color3.fromRGB(35, 38, 48))
+makePart(arena, "WallRight", Vector3.new(2, 26, 360), Vector3.new(100, 13, -160), Enum.Material.SmoothPlastic, Color3.fromRGB(35, 38, 48))
+
+for i, pos in ipairs({ Vector3.new(-88, 6, -10), Vector3.new(88, 6, -45), Vector3.new(-88, 6, -110), Vector3.new(88, 6, -160), Vector3.new(-88, 6, -225), Vector3.new(88, 6, -270) }) do
+	local c = Color3.fromRGB(22, 20, 28)
+	makePart(arena, "HideBack_" .. i, Vector3.new(10, 10, 1.5), pos + Vector3.new(0, 0, -4.5), Enum.Material.WoodPlanks, c)
+	makePart(arena, "HideLeft_" .. i, Vector3.new(1.5, 10, 10), pos + Vector3.new(-4.5, 0, 0), Enum.Material.WoodPlanks, c)
+	makePart(arena, "HideRight_" .. i, Vector3.new(1.5, 10, 10), pos + Vector3.new(4.5, 0, 0), Enum.Material.WoodPlanks, c)
+	makePart(arena, "HideTop_" .. i, Vector3.new(10, 1.5, 10), pos + Vector3.new(0, 4.5, 0), Enum.Material.WoodPlanks, c)
+end
+
+--// ---------- arena dressing: cover, broken sight lines, emergency light ----------
+local coverMat = Enum.Material.Slate
+local coverCol = Color3.fromRGB(24, 22, 30)
+
+for i, pos in ipairs({
+	Vector3.new(-46, 9, -34), Vector3.new(46, 9, -34),
+	Vector3.new(-46, 9, -96), Vector3.new(46, 9, -96),
+	Vector3.new(-46, 9, -158), Vector3.new(46, 9, -158),
+	Vector3.new(-46, 9, -220), Vector3.new(46, 9, -220),
+	Vector3.new(0, 9, -64), Vector3.new(0, 9, -128),
+	Vector3.new(0, 9, -192), Vector3.new(0, 9, -256),
+}) do
+	makePart(arena, "HidePillar_" .. i, Vector3.new(5, 18, 5), pos, coverMat, coverCol)
+end
+
+for i, pos in ipairs({
+	Vector3.new(-70, 1.7, -46), Vector3.new(-66, 1.7, -50), Vector3.new(-73, 1.7, -52),
+	Vector3.new(70, 1.7, -84), Vector3.new(66, 1.7, -88), Vector3.new(74, 1.7, -90),
+	Vector3.new(-70, 1.7, -170), Vector3.new(-66, 1.7, -174), Vector3.new(-74, 1.7, -176),
+	Vector3.new(70, 1.7, -244), Vector3.new(66, 1.7, -248), Vector3.new(74, 1.7, -250),
+	Vector3.new(-22, 1.7, -300), Vector3.new(24, 1.7, -302),
+}) do
+	makePart(arena, "HideCrate_" .. i, Vector3.new(3.4, 3.4, 3.4), pos, Enum.Material.WoodPlanks, Color3.fromRGB(36, 28, 22))
+end
+
+for i, z in ipairs({ -72, -152, -232 }) do
+	makePart(arena, "HideWall_" .. i .. "A", Vector3.new(64, 24, 3), Vector3.new(-64, 12, z), coverMat, Color3.fromRGB(30, 28, 36))
+	makePart(arena, "HideWall_" .. i .. "B", Vector3.new(64, 24, 3), Vector3.new(64, 12, z), coverMat, Color3.fromRGB(30, 28, 36))
+end
+
+for i, z in ipairs({ -30, -80, -130, -180, -230, -280 }) do
+	local strip = makePart(arena, "Emergency_" .. i, Vector3.new(22, 0.3, 1.1), Vector3.new(0, 24.6, z), Enum.Material.Neon, Color3.fromRGB(120, 22, 18))
+	strip.Transparency = 0.25
+	local el = Instance.new("PointLight")
+	el.Color, el.Range, el.Brightness, el.Shadows = Color3.fromRGB(255, 70, 50), 46, 0.85, false
+	el.Parent = strip
+end
+
+arena.WorldPivot = CFrame.new(0, 0, -160)
+
+--// ===================================================================
+--//  THE WATCHER  (blind PvE hunter that follows sound)
+--// ===================================================================
+local watcher = Instance.new("Model")
+watcher.Name = "TheWatcher"
+local wTorso = makePart(watcher, "Torso", Vector3.new(4.5, 8, 2.4), Vector3.new(0, 6, 0), Enum.Material.Slate, Color3.fromRGB(6, 6, 9))
+local wHead = makePart(watcher, "Head", Vector3.new(3, 3, 3), Vector3.new(0, 11.5, 0), Enum.Material.Slate, Color3.fromRGB(6, 6, 9))
+local eyeL = makePart(watcher, "EyeLeft", Vector3.new(0.8, 0.5, 0.2), Vector3.new(-0.75, 11.8, 1.6), Enum.Material.Neon, Color3.fromRGB(255, 40, 40))
+local eyeR = makePart(watcher, "EyeRight", Vector3.new(0.8, 0.5, 0.2), Vector3.new(0.75, 11.8, 1.6), Enum.Material.Neon, Color3.fromRGB(255, 40, 40))
+local armL = makePart(watcher, "ArmLeft", Vector3.new(1.4, 7, 1.4), Vector3.new(-3, 6, 0), Enum.Material.Slate, Color3.fromRGB(6, 6, 9))
+local armR = makePart(watcher, "ArmRight", Vector3.new(1.4, 7, 1.4), Vector3.new(3, 6, 0), Enum.Material.Slate, Color3.fromRGB(6, 6, 9))
+for _, p in ipairs({ wTorso, wHead, eyeL, eyeR, armL, armR }) do
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
+end
+watcher.PrimaryPart = wTorso
+local wLight = Instance.new("PointLight")
+wLight.Color, wLight.Range, wLight.Brightness, wLight.Parent = Color3.fromRGB(255, 40, 40), 12, 1.2, wTorso
+watcher.Parent = Workspace
+
+--// ===================================================================
+--//  ATMOSPHERE  (motion and light the rooms need - no gameplay change)
+--// ===================================================================
+--// dead bulbs left on down the corridors. the only warm light in the house,
+--// and the only thing that tells you how deep in you are.
+local bulbs = {}
+for i, z in ipairs({ -40, -88, -136, -184, -232, -280 }) do
+	local x = (i % 2 == 0) and 30 or -30
+	local cord = makePart(arena, "BulbCord_" .. i, Vector3.new(0.12, 3.4, 0.12), Vector3.new(x, 24.3, z), Enum.Material.SmoothPlastic, Color3.fromRGB(28, 28, 34))
+	cord.CanCollide, cord.CanQuery = false, false
+	local bulb = makePart(arena, "Bulb_" .. i, Vector3.new(1.5, 1.5, 1.5), Vector3.new(x, 22.45, z), Enum.Material.Neon, Color3.fromRGB(255, 214, 158))
+	bulb.Shape = Enum.PartType.Ball
+	bulb.Transparency = 0.12
+	bulb.CanQuery, bulb.CastShadow = false, false
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness, light.Shadows = Color3.fromRGB(255, 176, 120), 34, 0.5, false
+	light.Parent = bulb
+	bulbs[#bulbs + 1] = { part = bulb, light = light, seed = i * 1.7 }
+end
+
+--// scattered floor junk: sells the scale of the room from down at eye level
+for i = 1, 26 do
+	local x = math.random(-92, 92)
+	local z = math.random(-336, 12)
+	local bit = makePart(arena, "Debris_" .. i, Vector3.new(math.random(6, 15) / 10, 0.08, math.random(6, 17) / 10), Vector3.new(x, 1.06, z), Enum.Material.WoodPlanks, Color3.fromRGB(48, 37, 28))
+	bit.CanCollide, bit.CanQuery, bit.CanTouch = false, false, false
+	bit.Transparency = 0.1
+	bit.CFrame = CFrame.new(x, 1.06, z) * CFrame.Angles(0, math.random() * math.pi * 2, 0)
+end
+
+--// a dashed line from the spawn to the gate: nobody should have to be told where to go
+for i = 1, 10 do
+	local dash = makePart(lobby, "RouteDash_" .. i, Vector3.new(2.4, 0.1, 3.2), Vector3.new(0, 61.08, 28 - (i - 1) * 7.5), Enum.Material.Neon, Color3.fromRGB(0, 200, 255))
+	dash.Transparency = 0.5
+	dash.CanCollide, dash.CanQuery = false, false
+end
+
+local ceilLights = {}
+for _, p in ipairs(lobby:GetChildren()) do
+	if p.Name == "CeilLight" then table.insert(ceilLights, p) end
+end
+
+task.spawn(function()
+	while true do
+		local t = os.clock()
+		for _, b in ipairs(bulbs) do
+			local burn = math.clamp((math.noise(t * 0.8, b.seed) + 0.35) * 0.9, 0, 1)
+			b.light.Brightness = 0.28 + burn * 0.42
+			b.part.Transparency = 0.08 + (1 - burn) * 0.22
+		end
+		for i, p in ipairs(ceilLights) do
+			p.Transparency = 0.5 + 0.07 * math.sin(t * 2.1 + i)
+		end
+		if gateGlow then
+			gateGlow.Transparency = 0.26 + 0.2 * (0.5 + 0.5 * math.sin(t * 1.7))
+		end
+		task.wait(0.07)
+	end
+end)
+
+print("[EchoWorld] lobby, arena and watcher built.")

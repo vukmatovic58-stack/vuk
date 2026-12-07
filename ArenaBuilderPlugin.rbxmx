@@ -1,0 +1,232 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+	<External>null</External>
+	<External>nil</External>
+	<Item class="Script" referent="RBX0001">
+		<Properties>
+			<string name="Name">ArenaBuilderPlugin</string>
+			<ProtectedString name="Source"><![CDATA[local HttpService = game:GetService("HttpService")
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+
+local toolbar = plugin:CreateToolbar("Arena Builder")
+local toggleButton = toolbar:CreateButton(
+	"Arena Builder",
+	"Paste Arena game bundles directly into your place",
+	"rbxassetid://4458901886"
+)
+
+local widgetInfo = DockWidgetPluginGuiInfo.new(
+	Enum.InitialDockState.Float,
+	false,
+	false,
+	420,
+	500,
+	300,
+	350
+)
+
+local widget = plugin:CreateDockWidgetPluginGui("ArenaBuilderWidget", widgetInfo)
+widget.Title = "Arena Builder"
+
+-- UI Construction
+local root = Instance.new("Frame")
+root.Size = UDim2.fromScale(1, 1)
+root.BackgroundColor3 = Color3.fromRGB(30, 30, 34)
+root.BorderSizePixel = 0
+root.Parent = widget
+
+local padding = Instance.new("UIPadding")
+padding.PaddingTop = UDim.new(0, 10)
+padding.PaddingBottom = UDim.new(0, 10)
+padding.PaddingLeft = UDim.new(0, 10)
+padding.PaddingRight = UDim.new(0, 10)
+padding.Parent = root
+
+local header = Instance.new("TextLabel")
+header.Size = UDim2.new(1, 0, 0, 24)
+header.BackgroundTransparency = 1
+header.Text = "Paste Arena JSON Bundle below:"
+header.TextColor3 = Color3.fromRGB(235, 235, 240)
+header.Font = Enum.Font.GothamBold
+header.TextSize = 14
+header.TextXAlignment = Enum.TextXAlignment.Left
+header.Parent = root
+
+local scroll = Instance.new("ScrollingFrame")
+scroll.Position = UDim2.new(0, 0, 0, 30)
+scroll.Size = UDim2.new(1, 0, 1, -110)
+scroll.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+scroll.BorderColor3 = Color3.fromRGB(60, 60, 68)
+scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+scroll.AutomaticCanvasSize = Enum.AutomaticSize.XY
+scroll.ScrollBarThickness = 6
+scroll.Parent = root
+
+local textBox = Instance.new("TextBox")
+textBox.Size = UDim2.new(1, -8, 1, -8)
+textBox.Position = UDim2.new(0, 4, 0, 4)
+textBox.AutomaticSize = Enum.AutomaticSize.XY
+textBox.BackgroundTransparency = 1
+textBox.Text = ""
+textBox.PlaceholderText = '{"scripts": [{"parent": "ServerScriptService", "name": "Hello", "class": "Script", "source": "print(\'Hi\')"}]}'
+textBox.PlaceholderColor3 = Color3.fromRGB(110, 110, 120)
+textBox.TextColor3 = Color3.fromRGB(220, 225, 235)
+textBox.Font = Enum.Font.Code
+textBox.TextSize = 13
+textBox.TextXAlignment = Enum.TextXAlignment.Left
+textBox.TextYAlignment = Enum.TextYAlignment.Top
+textBox.MultiLine = true
+textBox.ClearTextOnFocus = false
+textBox.TextWrapped = false
+textBox.Parent = scroll
+
+local buttonRow = Instance.new("Frame")
+buttonRow.Position = UDim2.new(0, 0, 1, -72)
+buttonRow.Size = UDim2.new(1, 0, 0, 36)
+buttonRow.BackgroundTransparency = 1
+buttonRow.Parent = root
+
+local buildBtn = Instance.new("TextButton")
+buildBtn.Size = UDim2.new(0.68, -4, 1, 0)
+buildBtn.BackgroundColor3 = Color3.fromRGB(52, 120, 246)
+buildBtn.BorderSizePixel = 0
+buildBtn.Text = "Build into Game"
+buildBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+buildBtn.Font = Enum.Font.GothamBold
+buildBtn.TextSize = 14
+buildBtn.Parent = buttonRow
+
+local buildCorner = Instance.new("UICorner")
+buildCorner.CornerRadius = UDim.new(0, 6)
+buildCorner.Parent = buildBtn
+
+local clearBtn = Instance.new("TextButton")
+clearBtn.Position = UDim2.new(0.68, 4, 0, 0)
+clearBtn.Size = UDim2.new(0.32, -4, 1, 0)
+clearBtn.BackgroundColor3 = Color3.fromRGB(65, 65, 74)
+clearBtn.BorderSizePixel = 0
+clearBtn.Text = "Clear"
+clearBtn.TextColor3 = Color3.fromRGB(235, 235, 240)
+clearBtn.Font = Enum.Font.GothamMedium
+clearBtn.TextSize = 14
+clearBtn.Parent = buttonRow
+
+local clearCorner = Instance.new("UICorner")
+clearCorner.CornerRadius = UDim.new(0, 6)
+clearCorner.Parent = clearBtn
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Position = UDim2.new(0, 0, 1, -28)
+statusLabel.Size = UDim2.new(1, 0, 0, 24)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "Ready."
+statusLabel.TextColor3 = Color3.fromRGB(160, 165, 175)
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextSize = 12
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.TextTruncate = Enum.TextTruncate.AtEnd
+statusLabel.Parent = root
+
+toggleButton.Click:Connect(function()
+	widget.Enabled = not widget.Enabled
+end)
+
+clearBtn.Click:Connect(function()
+	textBox.Text = ""
+	statusLabel.Text = "Cleared."
+	statusLabel.TextColor3 = Color3.fromRGB(160, 165, 175)
+end)
+
+local function resolveParent(pathStr)
+	local parts = string.split(pathStr, "/")
+	local current = game
+	for i, part in ipairs(parts) do
+		if part ~= "" then
+			if i == 1 then
+				local ok, service = pcall(function()
+					return game:GetService(part)
+				end)
+				if ok and service then
+					current = service
+				else
+					local child = current:FindFirstChild(part)
+					if not child then
+						child = Instance.new("Folder")
+						child.Name = part
+						child.Parent = current
+					end
+					current = child
+				end
+			else
+				local child = current:FindFirstChild(part)
+				if not child then
+					child = Instance.new("Folder")
+					child.Name = part
+					child.Parent = current
+				end
+				current = child
+			end
+		end
+	end
+	return current
+end
+
+buildBtn.Click:Connect(function()
+	local raw = textBox.Text
+	if raw == "" then
+		statusLabel.Text = "Nothing to build — paste a JSON bundle first."
+		statusLabel.TextColor3 = Color3.fromRGB(240, 180, 70)
+		return
+	end
+
+	local ok, data = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+
+	if not ok or type(data) ~= "table" then
+		statusLabel.Text = "Invalid JSON! Make sure you copied the full bundle."
+		statusLabel.TextColor3 = Color3.fromRGB(240, 90, 90)
+		return
+	end
+
+	local scriptsList = data.scripts
+	if type(scriptsList) ~= "table" then
+		statusLabel.Text = "JSON must contain a 'scripts' array."
+		statusLabel.TextColor3 = Color3.fromRGB(240, 90, 90)
+		return
+	end
+
+	ChangeHistoryService:SetWaypoint("Arena Builder Import")
+	local createdCount = 0
+	local updatedCount = 0
+
+	for _, item in ipairs(scriptsList) do
+		if type(item) == "table" and item.name and item.source then
+			local parentPath = item.parent or "ServerScriptService"
+			local className = item.class or "Script"
+			if className ~= "Script" and className ~= "LocalScript" and className ~= "ModuleScript" then
+				className = "Script"
+			end
+
+			local parentInst = resolveParent(parentPath)
+			local existing = parentInst:FindFirstChild(item.name)
+			if existing and existing.ClassName == className then
+				existing.Source = item.source
+				updatedCount += 1
+			else
+				local newScript = Instance.new(className)
+				newScript.Name = item.name
+				newScript.Source = item.source
+				newScript.Parent = parentInst
+				createdCount += 1
+			end
+		end
+	end
+
+	ChangeHistoryService:SetWaypoint("Arena Builder Import Complete")
+	statusLabel.Text = string.format("Done! Created %d, updated %d scripts.", createdCount, updatedCount)
+	statusLabel.TextColor3 = Color3.fromRGB(90, 220, 130)
+end)
+]]></ProtectedString>
+		</Properties>
+	</Item>
+</roblox>
