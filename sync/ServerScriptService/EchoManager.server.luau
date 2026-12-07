@@ -38,9 +38,6 @@ local RankEvent = createRemote("RankEvent")
 local ROUND_TIME = 180
 local SUDDEN_DEATH_TIME = 20
 local BEACON_HOLD = 25
-local SONAR_RADIUS = 65
-local WIDE_SONAR_RADIUS = 92
-local SONAR_COOLDOWN = 10
 local CLAP_COOLDOWN = 3.0
 local GRAB_TIME = 25
 local COIN_PICKUP_VALUE = 5
@@ -104,7 +101,7 @@ local DIR = {
 	fraction = { 0.40, 0.78 },
 	speed = { 1.0, 1.14, 1.30 },
 	hear = { 1.0, 1.10, 1.24 },
-	fog = { 44, 40, 33 },
+	fog = { 82, 72, 60 },
 	reliefTime = 7,
 	act = 0,
 	relief = false,
@@ -939,27 +936,33 @@ local function applyLighting(dark)
 	--// THE HOUSE. Ambient is nearly zero: you see what a bulb or an emergency
 	--// strip is touching, and the fog eats everything past ~45 studs. Somebody
 	--// 30 studs away is a shape. Somebody 45 away is not there.
-	Lighting.Brightness = 0.1
-	Lighting.Ambient = Color3.fromRGB(4, 4, 6)
-	Lighting.OutdoorAmbient = Color3.fromRGB(3, 3, 5)
-	Lighting.FogColor = Color3.fromRGB(4, 5, 7)
-	Lighting.FogStart = 5
-	Lighting.FogEnd = 44
-	Lighting.ExposureCompensation = -1.5
+	--// VISIBLE BUT DARK. The old numbers were a black screen with a rumour of
+	--// a room in it: nothing could be read, so nobody could plan, so the only
+	--// feeling left was confusion. These numbers give you walls, pillars and
+	--// the shape of a person at 40 studs - and still no detail, no colours and
+	--// no faces. You can be hunted in a room you can actually see.
+	Lighting.Brightness = 0.55
+	Lighting.Ambient = Color3.fromRGB(28, 29, 36)
+	Lighting.OutdoorAmbient = Color3.fromRGB(22, 23, 30)
+	Lighting.FogColor = Color3.fromRGB(10, 11, 16)
+	Lighting.FogStart = 16
+	Lighting.FogEnd = 82
+	Lighting.ExposureCompensation = -0.5
 	pcall(function()
-		Lighting.EnvironmentDiffuseScale = 0.08
-		Lighting.EnvironmentSpecularScale = 0.1
+		Lighting.EnvironmentDiffuseScale = 0.28
+		Lighting.EnvironmentSpecularScale = 0.3
 	end)
 	if id == "FOG" then
-		Lighting.FogEnd = 56
-		Lighting.ExposureCompensation = -1.2
+		Lighting.FogStart = 10
+		Lighting.FogEnd = 52
+		Lighting.ExposureCompensation = -0.65
 	elseif id == "BLACKOUT" then
-		Lighting.Brightness = 0
-		Lighting.Ambient = Color3.fromRGB(0, 0, 0)
-		Lighting.OutdoorAmbient = Color3.fromRGB(0, 0, 0)
-		Lighting.FogStart = 2
-		Lighting.FogEnd = 16
-		Lighting.ExposureCompensation = -2.6
+		Lighting.Brightness = 0.08
+		Lighting.Ambient = Color3.fromRGB(6, 6, 8)
+		Lighting.OutdoorAmbient = Color3.fromRGB(5, 5, 7)
+		Lighting.FogStart = 6
+		Lighting.FogEnd = 30
+		Lighting.ExposureCompensation = -1.4
 	end
 end
 
@@ -1124,6 +1127,7 @@ local function beginRound()
 	DIR.act = 0
 	DIR.relief = false
 	DIR.reliefUntil = 0
+	DIR.sanctuary = nil
 
 	currentModifier = MODIFIERS[math.random(1, #MODIFIERS)]
 	local id = currentModifier.id
@@ -1348,10 +1352,15 @@ function GATE.init()
 	table.clear(GATE.smashAt)
 	for _, part in ipairs(arena:GetChildren()) do
 		if part:IsA("BasePart") and string.sub(part.Name, 1, 5) == "Gate_" then
+			--// TINY scales the whole model about a pivot at y=0, so the only
+			--// stable number is the height at scale 1, carried in an attribute
+			local home = part:GetAttribute("HomeY") or part.Position.Y
+			local scale = arenaScale or 1
+			local closedY = home * scale
 			table.insert(GATE.list, {
 				part = part,
-				closedY = part.Position.Y,
-				openY = part.Position.Y + 23,
+				closedY = closedY,
+				openY = closedY + 23 * scale,
 				closed = false,
 				openAt = 0,
 			})
@@ -1366,6 +1375,20 @@ function GATE.set(g, shut)
 	local p = g.part
 	--// the shutter is set, not tweened: a door that is solid but still drawn
 	--// up in the ceiling is worse than no door at all.
+	if shut then
+		--// anyone standing in the gap gets stepped out of it, or the shutter
+		--// closes around their waist and they are welded to the doorway
+		for plr in pairs(activePlayers) do
+			local char = plr.Character
+			local r = char and char:FindFirstChild("HumanoidRootPart")
+			if r then
+				local dx, dz = r.Position.X - p.Position.X, r.Position.Z - p.Position.Z
+				if math.abs(dx) < 10 and math.abs(dz) < 2.6 and math.abs(r.Position.Y - p.Position.Y) < 14 then
+					r.Position = Vector3.new(r.Position.X, r.Position.Y, p.Position.Z + (dz >= 0 and 3.5 or -3.5))
+				end
+			end
+		end
+	end
 	p.Position = Vector3.new(p.Position.X, shut and g.closedY or g.openY, p.Position.Z)
 	p.CanCollide = shut
 	if not shut then g.openAt = 0 end
@@ -1809,7 +1832,7 @@ local function setupPlayer(player)
 		RANK.load(player)
 	end)
 
-	ownedUpgrades[player] = { LongerSonar = false, DoubleJump = false, WideBand = false, SilentSoles = false, SwiftFeet = false, RichVein = false, CoolHead = false, IronSkin = false }
+	ownedUpgrades[player] = { LongSight = false, DoubleJump = false, DoorSense = false, SilentSoles = false, SwiftFeet = false, RichVein = false, SteadyNerves = false, IronSkin = false }
 	inTutorial[player] = true
 	--// failsafe: never let a stuck tutorial pause the whole server
 	task.delay(60, function()

@@ -2,7 +2,7 @@
 --//  ECHO SCULPTOR 4.0   |   StarterPlayer/StarterPlayerScripts/EchoClient
 --//  HUD, effects, spectator, ghosts, heartbeat, footprints.
 --// ===================================================================
-local ECHO_BUILD = "2026-12-04c"   --// live-link probe: change this and the place follows
+local ECHO_BUILD = "2026-12-04d"   --// live-link probe: change this and the place follows
 print("[Echo] build " .. ECHO_BUILD)
 
 local Players = game:GetService("Players")
@@ -1792,7 +1792,9 @@ end)
 --// the door: slam it shut behind you, or on the person behind you
 local function doGate()
 	if not state.inRound or state.phase ~= "ACTIVE" then return end
-	popSlot("C")
+	--// nothing to "ready": the door answers immediately, and flashing the
+	--// crouch slot here made people think they had crouched
+	uiSound(0.8)
 	EchoEvent:FireServer("Gate")
 end
 

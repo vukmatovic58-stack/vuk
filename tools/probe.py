@@ -140,6 +140,11 @@ class Probe:
             """
             before = M.env._grabStarts()
             for _ in range(tries):
+                #// the thing hunts now: it may grab the OTHER tester first, and
+                #// a busy grabOwner makes our teleport a no-op. Clear any grab
+                #// that is not the one we are waiting for.
+                if M.env._grabStarts() == before:
+                    M.env._escapeGrab(2 - index if index in (1, 2) else 2)
                 M.env._walkIntoWatcher(index)
                 tick(M, 6)
                 if M.env._grabStarts() > before:
@@ -202,6 +207,39 @@ class Probe:
         # somebody during the 180s, so accept either survivor text
         self.check("sudden death names a survivor",
                    ended is not None and ("SURVIVED" in ended[2] or "NOBODY MADE IT OUT" in ended[2]), ended)
+
+        # ---------------- round 7: doors, the one clap, the director ----------------
+        self.check("round 7 starts", self.wait_fresh(), phases(M)[-1])
+        tick(M, 10)
+        M.env._reviveAll()
+
+        self.check("three iron doors in the house", M.env._gateCount() == 3, M.env._gateCount())
+        self.check("doors start open", M.env._gateShut(1) is False and M.env._gateShut(2) is False, M.env._gateShut(1))
+        self.check("the sanctuary is built", M.env._sanctuaryExists() is True)
+
+        open_y = M.env._gateY(1)
+        M.env._movePlayerNearGate(1, 1)
+        tick(M, 4)
+        M.env._slamDoor(1)
+        tick(M, 6)
+        self.check("a slammed door blocks the gap", M.env._gateShut(1) is True, M.env._gateShut(1))
+        self.check("a slammed door drops into the doorway", M.env._gateY(1) < open_y - 10,
+                   "open=%s now=%s" % (open_y, M.env._gateY(1)))
+        M.env._slamDoor(1)
+        tick(M, 6)
+        self.check("a door can be opened again by hand", M.env._gateShut(1) is False, M.env._gateShut(1))
+
+        # the clap is a one-shot: the second one must be refused out loud
+        before = M.env._popups().count("SPENT")
+        M.env._clap(1)
+        tick(M, 4)
+        M.env._clap(1)
+        tick(M, 4)
+        self.check("the clap is once a night", M.env._popups().count("SPENT") > before, M.env._lastPopup())
+
+        acts = M.env._directorActs()
+        self.check("the director opens in act 1", 1 in acts, acts[:8])
+        self.check("the director escalates to act 3 in sudden death", 3 in acts, sorted(set(acts)))
 
         errs = [M.errors[i] for i in range(1, len(M.errors) + 1)]
         self.check("no runtime errors", not errs, "%d" % len(errs))

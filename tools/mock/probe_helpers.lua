@@ -185,3 +185,66 @@ _healAll = function()
 		if hum and hum.Health <= 0 then hum.Health = 100 end
 	end
 end
+
+--// ===================================================================
+--//  ECHO 5.x  |  doors, the one clap, the director
+--// ===================================================================
+_gateCount = function()
+	local arena = game:GetService("Workspace"):FindFirstChild("HouseMap")
+	local n = 0
+	if arena then
+		for _, c in ipairs(arena:GetChildren()) do
+			if string.sub(c.Name, 1, 5) == "Gate_" then n = n + 1 end
+		end
+	end
+	return n
+end
+
+_gateShut = function(i)
+	local arena = game:GetService("Workspace"):FindFirstChild("HouseMap")
+	local g = arena and arena:FindFirstChild("Gate_" .. tostring(i))
+	if not g then return nil end
+	return g.CanCollide
+end
+
+_gateY = function(i)
+	local arena = game:GetService("Workspace"):FindFirstChild("HouseMap")
+	local g = arena and arena:FindFirstChild("Gate_" .. tostring(i))
+	if not g then return nil end
+	return g.Position.Y
+end
+
+_movePlayerNearGate = function(i, gateIndex)
+	local z = ({ -72, -152, -232 })[gateIndex or 1]
+	local root = root(i)
+	if root and z then root.Position = Vector3.new(0, 5, z + 8) end
+	return z ~= nil
+end
+
+_slamDoor = function(i)
+	local ev = RS:FindFirstChild("EchoEvent")
+	if not ev then return false end
+	ev.__signals.OnServerEvent:Fire(_players[i], "Gate")
+	return true
+end
+
+_clap = function(i)
+	local ev = RS:FindFirstChild("EchoEvent")
+	if not ev then return false end
+	ev.__signals.OnServerEvent:Fire(_players[i], "Clap", Vector3.new(0, 0, -1))
+	return true
+end
+
+_directorActs = function()
+	local out = {}
+	for _, e in ipairs(_log()) do
+		if e.name == "DirectorEvent" then out[#out + 1] = tonumber(e.arg1) end
+	end
+	return out
+end
+
+_sanctuaryExists = function()
+	local rf = game:GetService("Workspace"):FindFirstChild("RoundItems")
+	if not rf then return false end
+	return rf:FindFirstChild("SanctuaryFloor") ~= nil
+end
