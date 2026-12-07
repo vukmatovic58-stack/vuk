@@ -55,14 +55,12 @@ local state = {
 	inRound = false,
 	crouched = false,
 	noise = 0,
-	decoys = 0,
 	sonarLeft = nil,
 	upgrades = {},
 	coins = 0,
 	modifier = "NONE",
 	qReady = 0,
 	eReady = 0,
-	rReady = 0,
 	spectating = false,
 	spectateIndex = 1,
 	uiMode = false,
@@ -418,9 +416,7 @@ end
 
 makeSlot("Q", "SONAR", 1)
 makeSlot("B", "CLAP", 2)
-makeSlot("R", "DECOY", 3)
-makeSlot("C", "CROUCH", 4)
-slots.R.holder.Visible = false
+makeSlot("C", "CROUCH", 3)
 
 --// the slot kicks when you press it and again when it comes back up
 local function popSlot(key)
@@ -525,15 +521,13 @@ local tutText = new("TextLabel", {
 	TextWrapped = true,
 	ZIndex = 32,
 	Text = table.concat({
-		"Q  ·  SONAR — an expanding ping. Reveals and hits hard within 65 studs.",
+		"Q  ·  SONAR — a silent ping nobody else can hear or see. Lights every body within 65 studs for you only, and hits them for 10.",
 		"",
-		"B  ·  CLAP — a red shockwave that BOUNCES off walls and lights the whole house. 30 damage, huge knockback.",
+		"B  ·  CLAP — a red shockwave that BOUNCES off walls and gives your position away. 30 damage, huge knockback.",
 		"",
-		"SHOP  ·  walk to the orange counter in the lobby and press E to buy upgrades.",
+		"SHOP  ·  walk to the lit terminal in the lobby and press E to buy upgrades.",
 		"",
 		"C  ·  CROUCH — slower, quieter. Your noise bar fills when you sprint.",
-		"",
-		"R  ·  DECOY — drop a fake ping if you own it.",
 		"",
 		"Stand on the real beacon and hold it for 20 seconds to win.",
 		"The seven other pads are FAKE — touching one screams your name to the room.",
@@ -562,10 +556,9 @@ local SHOP_PANEL = Color3.fromRGB(38, 40, 46)
 local SHOP_CARD = Color3.fromRGB(48, 51, 58)
 
 local SHOP_LIST = {
-	{ key = "LongerSonar", name = "LONGER SONAR", price = 200, desc = "Reveal lasts 4 seconds instead of 2", tag = "REV", color = Color3.fromRGB(0, 200, 255) },
+	{ key = "LongerSonar", name = "LONGER SONAR", price = 200, desc = "The reveal lasts 4.5 seconds instead of 2.5", tag = "REV", color = Color3.fromRGB(0, 200, 255) },
 	{ key = "DoubleJump", name = "DOUBLE JUMP", price = 300, desc = "Jump a second time in mid-air", tag = "JMP", color = Color3.fromRGB(60, 255, 140) },
-	{ key = "RainbowWave", name = "RAINBOW WAVE", price = 400, desc = "Your sonar rings shift colour as they fly", tag = "RGB", color = Color3.fromRGB(255, 110, 200) },
-	{ key = "DecoyEcho", name = "DECOY ECHO", price = 240, desc = "Drop one fake ping every round", tag = "FAKE", color = Color3.fromRGB(255, 200, 60) },
+	{ key = "WideBand", name = "WIDE BAND", price = 400, desc = "Your ping reaches 92 studs instead of 65", tag = "RNG", color = Color3.fromRGB(255, 110, 200) },
 	{ key = "SilentSoles", name = "SILENT SOLES", price = 160, desc = "No footprints, half the noise", tag = "SNK", color = Color3.fromRGB(170, 150, 255) },
 	{ key = "RichVein", name = "RICH VEIN", price = 180, desc = "Every coin you touch is worth double", tag = "2X", color = Color3.fromRGB(255, 214, 80) },
 	{ key = "SwiftFeet", name = "SWIFT FEET", price = 300, desc = "Move 15% faster, in and out of the house", tag = "SPD", color = Color3.fromRGB(120, 255, 200) },
@@ -1124,9 +1117,6 @@ ShopEvent.OnClientEvent:Connect(function(upg)
 	if type(upg) ~= "table" then return end
 	state.upgrades = upg
 	refreshShop()
-	local ownsDecoy = upg.DecoyEcho and true or false
-	slots.R.holder.Visible = ownsDecoy
-	slots.R.holder.BackgroundTransparency = ownsDecoy and 0.2 or 0.55
 end)
 ShopEvent:FireServer("Sync")
 
@@ -1188,7 +1178,7 @@ RoundStateEvent.OnClientEvent:Connect(function(phase, timeLeft, msg, beaconRem, 
 		phaseLabel.TextColor3 = Color3.fromRGB(140, 210, 245)
 		timerLabel.Text = clockText(timeLeft)
 		timerLabel.TextColor3 = Color3.fromRGB(235, 245, 255)
-		messageLabel.Text = "Walk to the orange counter and press E to buy upgrades"
+		messageLabel.Text = "Walk to the lit terminal in the lobby and press E to buy upgrades"
 		abilityBar.Visible = false
 		ghostPanel.Visible = false
 		spectateBar.Visible = false
@@ -1286,10 +1276,9 @@ PopupEvent.OnClientEvent:Connect(function(text)
 	popup(tostring(text))
 end)
 
-HudEvent.OnClientEvent:Connect(function(noise, crouched, decoys, pingLeft)
+HudEvent.OnClientEvent:Connect(function(noise, crouched, pingLeft)
 	state.noise = noise or 0
 	state.crouched = crouched and true or false
-	if type(decoys) == "number" then state.decoys = decoys end
 	--// nil means "no limit this round"; a number is how many pings are left
 	state.sonarLeft = (type(pingLeft) == "number") and pingLeft or nil
 end)
@@ -1533,17 +1522,8 @@ RunService.RenderStepped:Connect(function(dt)
 	local qCool = state.upgrades.CoolHead and 7 or SONAR_COOLDOWN
 	paint("Q", state.qReady, qCool)
 	paint("B", state.eReady, CLAP_COOLDOWN)
-	paint("R", state.rReady, 2.0)
 
-	--// how many of each are left (decoy is per-round, ping is ONE_SONAR only)
-	if slots.R.badge then
-		if state.upgrades.DecoyEcho then
-			slots.R.badge.Text = "x" .. tostring(state.decoys or 0)
-			slots.R.badge.TextColor3 = (state.decoys or 0) > 0 and Color3.fromRGB(255, 214, 80) or Color3.fromRGB(255, 96, 86)
-		else
-			slots.R.badge.Text = ""
-		end
-	end
+	--// how many pings are left (ONE_SONAR rounds only)
 	if slots.Q.badge then
 		if state.sonarLeft then
 			slots.Q.badge.Text = "x" .. tostring(state.sonarLeft)
@@ -1554,7 +1534,6 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	slots.C.holder.BackgroundColor3 = state.crouched and Color3.fromRGB(30, 70, 90) or Color3.fromRGB(12, 16, 24)
-	slots.R.holder.BackgroundColor3 = state.upgrades.DecoyEcho and Color3.fromRGB(24, 30, 40) or Color3.fromRGB(12, 16, 24)
 
 	if state.spectating then
 		crosshair.Visible = false
@@ -1598,19 +1577,6 @@ local function doClap()
 	EchoEvent:FireServer("Clap", camera.CFrame.LookVector)
 end
 
-local function doDecoy()
-	if not state.inRound or state.phase ~= "ACTIVE" then return end
-	if not state.upgrades.DecoyEcho then
-		popup("YOU DON'T OWN DECOY ECHO", Color3.fromRGB(255, 170, 170))
-		return
-	end
-	if os.clock() < state.rReady then return end
-	state.rReady = os.clock() + 2
-	popSlot("R")
-	action("Decoy")
-	EchoEvent:FireServer("Decoy")
-end
-
 local function toggleCrouch()
 	if not state.inRound then return end
 	state.crouched = not state.crouched
@@ -1632,8 +1598,6 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		end
 	elseif key == Enum.KeyCode.B then
 		doClap()
-	elseif key == Enum.KeyCode.R then
-		doDecoy()
 	elseif key == Enum.KeyCode.C then
 		toggleCrouch()
 	elseif key == Enum.KeyCode.Escape and state.shopOpen then

@@ -16,13 +16,30 @@ for _, o in ipairs(Workspace:GetChildren()) do
 end
 pcall(function() Lighting.Technology = Enum.Technology.Future end)
 Lighting.ClockTime = 0
+
+--// ===== THE DARK =====
+--// One rule drives every number in this file: lit at arm's length, gone by 45
+--// studs. Ambient light is zero, so the ONLY light in the house comes from
+--// bulbs, doorways and the emergency strips - and fog erases anything further
+--// than that. 8 studs: readable. 20: a silhouette. 40+: gone.
+pcall(function()
+	Lighting.Brightness = 0.32
+	Lighting.Ambient = Color3.fromRGB(6, 7, 9)
+	Lighting.OutdoorAmbient = Color3.fromRGB(5, 6, 8)
+	Lighting.EnvironmentDiffuseScale = 0.16
+	Lighting.EnvironmentSpecularScale = 0.2
+	Lighting.ExposureCompensation = -0.2
+	Lighting.FogColor = Color3.fromRGB(6, 7, 9)
+	Lighting.FogStart = 8
+	Lighting.FogEnd = 70
+end)
 local bloom = Instance.new("BloomEffect")
-bloom.Intensity, bloom.Size, bloom.Threshold, bloom.Parent = 0.85, 26, 1.05, Lighting
+bloom.Intensity, bloom.Size, bloom.Threshold, bloom.Parent = 0.55, 22, 1.25, Lighting
 local cc = Instance.new("ColorCorrectionEffect")
-cc.Contrast, cc.Saturation, cc.Brightness, cc.Parent = 0.12, 0.1, 0, Lighting
+cc.Contrast, cc.Saturation, cc.Brightness, cc.Parent = 0.18, -0.05, -0.02, Lighting
 local atmo = Instance.new("Atmosphere")
-atmo.Density, atmo.Haze, atmo.Glare = 0.28, 1.2, 0.15
-atmo.Color, atmo.Decay = Color3.fromRGB(150, 160, 180), Color3.fromRGB(70, 72, 88)
+atmo.Density, atmo.Haze, atmo.Glare = 0.16, 0.9, 0.04
+atmo.Color, atmo.Decay = Color3.fromRGB(60, 66, 78), Color3.fromRGB(24, 26, 32)
 atmo.Parent = Lighting
 
 --// realistic light needs three things Roblox does not give you by default:
@@ -30,7 +47,7 @@ atmo.Parent = Lighting
 --// all of it is guarded because a published place can run an older engine build.
 pcall(function()
 	Lighting.GlobalShadows = true
-	Lighting.ShadowSoftness = 0.42
+	Lighting.ShadowSoftness = 0.55
 	Lighting.EnvironmentDiffuseScale = 0.55
 	Lighting.EnvironmentSpecularScale = 0.65
 end)
@@ -102,7 +119,7 @@ for _, pos in ipairs({ Vector3.new(-30, 89.4, -30), Vector3.new(30, 89.4, -30), 
 	local panel = makePart(lobby, "CeilLight", Vector3.new(14, 0.4, 14), pos, Enum.Material.Neon, Color3.fromRGB(255, 246, 226))
 	panel.Transparency = 0.55
 	local cl = Instance.new("PointLight")
-	cl.Color, cl.Range, cl.Brightness, cl.Parent = Color3.fromRGB(255, 240, 214), 62, 1.15, panel
+	cl.Color, cl.Range, cl.Brightness, cl.Parent = Color3.fromRGB(255, 240, 214), 48, 1.05, panel
 end
 
 local spawnLoc = Instance.new("SpawnLocation")
@@ -256,23 +273,95 @@ local kiosk = Instance.new("Model")
 kiosk.Name = "ShopKiosk"
 kiosk.Parent = lobby
 
-local counter = makePart(kiosk, "Counter", Vector3.new(26, 4.2, 9), Vector3.new(30, 63.1, -42.5), Enum.Material.WoodPlanks, Color3.fromRGB(58, 42, 30))
-makePart(kiosk, "CounterTop", Vector3.new(28, 0.6, 11), Vector3.new(30, 65.5, -42.5), Enum.Material.SmoothPlastic, Color3.fromRGB(255, 122, 0))
-makePart(kiosk, "CounterLip", Vector3.new(28, 0.25, 0.5), Vector3.new(30, 65.5, -37.2), Enum.Material.Neon, Color3.fromRGB(255, 170, 70))
-makePart(kiosk, "Backboard", Vector3.new(28, 11, 0.8), Vector3.new(30, 72, -48.2), Enum.Material.SmoothPlastic, Color3.fromRGB(255, 122, 0))
+--// THE SHOP TERMINAL. Black steel, one cyan line, a glass case with the
+--// upgrades floating in it. It reads in the dark because it is lit from under
+--// the canopy - not because it is painted a bright colour.
+local STEEL = Color3.fromRGB(18, 21, 27)
+local STEEL_HI = Color3.fromRGB(36, 41, 51)
+local HOLO = Color3.fromRGB(0, 205, 255)
+local HOLO_WARM = Color3.fromRGB(255, 196, 140)
+
+local counter = makePart(kiosk, "Counter", Vector3.new(26, 4.2, 9), Vector3.new(30, 63.1, -42.5), Enum.Material.Metal, STEEL)
+makePart(kiosk, "CounterTop", Vector3.new(28, 0.6, 11), Vector3.new(30, 65.5, -42.5), Enum.Material.Metal, STEEL_HI)
+local lip = makePart(kiosk, "CounterLip", Vector3.new(26, 0.18, 0.4), Vector3.new(30, 65.32, -36.9), Enum.Material.Neon, HOLO)
+lip.Transparency = 0.1
+local kick = makePart(kiosk, "CounterKick", Vector3.new(24, 0.12, 0.3), Vector3.new(30, 61.35, -37.1), Enum.Material.Neon, HOLO)
+kick.Transparency = 0.4
+
+--// the backboard keeps its name: the KioskFace SurfaceGui hangs off it
+local backboard = makePart(kiosk, "Backboard", Vector3.new(28, 11, 0.8), Vector3.new(30, 72, -48.2), Enum.Material.Metal, STEEL)
+local rimT = makePart(kiosk, "BoardRimT", Vector3.new(28, 0.22, 0.3), Vector3.new(30, 77.3, -47.4), Enum.Material.Neon, HOLO)
+rimT.Transparency, rimT.CanCollide = 0.25, false
+local rimB = makePart(kiosk, "BoardRimB", Vector3.new(28, 0.22, 0.3), Vector3.new(30, 66.7, -47.4), Enum.Material.Neon, HOLO)
+rimB.Transparency, rimB.CanCollide = 0.55, false
+
+--// the display case: glass, three shelves, nine floating holograms
+local caseGlass = makePart(kiosk, "CaseGlass", Vector3.new(25, 9.6, 8), Vector3.new(30, 70.7, -45.2), Enum.Material.Glass, Color3.fromRGB(120, 190, 215))
+caseGlass.Transparency = 0.88
+caseGlass.CanCollide, caseGlass.CanQuery, caseGlass.CastShadow = false, false, false
+makePart(kiosk, "CasePostL", Vector3.new(0.5, 9.6, 0.5), Vector3.new(17.8, 70.7, -41.4), Enum.Material.Metal, STEEL_HI)
+makePart(kiosk, "CasePostR", Vector3.new(0.5, 9.6, 0.5), Vector3.new(42.2, 70.7, -41.4), Enum.Material.Metal, STEEL_HI)
+
+local holoCubes = {}
+local SHELF_Y = { 68.2, 71.1, 74.0 }
+local HOLO_COLS = {
+	Color3.fromRGB(0, 205, 255), Color3.fromRGB(70, 255, 150), Color3.fromRGB(255, 110, 200),
+	Color3.fromRGB(170, 150, 255), Color3.fromRGB(255, 214, 80), Color3.fromRGB(120, 255, 210),
+	Color3.fromRGB(255, 120, 120), Color3.fromRGB(90, 190, 255), Color3.fromRGB(255, 200, 60),
+}
+for row, y in ipairs(SHELF_Y) do
+	local shelf = makePart(kiosk, "Shelf_" .. row, Vector3.new(23, 0.18, 6.6), Vector3.new(30, y - 1.0, -45.2), Enum.Material.Metal, STEEL_HI)
+	shelf.CanCollide, shelf.CanQuery = false, false
+	for col = 1, 3 do
+		local hx = 30 + (col - 2) * 7.2
+		local cube = Instance.new("Part")
+		cube.Name = "Holo_" .. row .. "_" .. col
+		cube.Size = Vector3.new(1.5, 1.5, 1.5)
+		cube.Material = Enum.Material.Neon
+		cube.Color = HOLO_COLS[(row - 1) * 3 + col]
+		cube.Transparency = 0.15
+		cube.Anchored, cube.CanCollide = true, false
+		cube.CanTouch, cube.CanQuery, cube.CastShadow = false, false, false
+		cube.CFrame = CFrame.new(hx, y, -45.2)
+		cube.Parent = kiosk
+		holoCubes[#holoCubes + 1] = { part = cube, base = Vector3.new(hx, y, -45.2), spd = 0.5 + row * 0.16 }
+	end
+end
+
+--// canopy: one warm cone down onto the counter so the shop is a place, not a prop
+local canopy = makePart(kiosk, "Canopy", Vector3.new(28, 0.5, 10), Vector3.new(30, 78.6, -43.5), Enum.Material.Metal, STEEL)
+canopy.CanCollide = false
+local canopyGlow = makePart(kiosk, "CanopyGlow", Vector3.new(24, 0.15, 7), Vector3.new(30, 78.3, -43.5), Enum.Material.Neon, HOLO_WARM)
+canopyGlow.Transparency, canopyGlow.CanCollide = 0.35, false
+local spot = Instance.new("SpotLight")
+spot.Face, spot.Angle, spot.Range = Enum.NormalId.Bottom, 95, 32
+spot.Brightness, spot.Color, spot.Shadows = 2.4, Color3.fromRGB(255, 206, 158), true
+spot.Parent = canopyGlow
+
+--// floor ring: a footprint you can read from the gate
+local shopRing = Instance.new("Part")
+shopRing.Name = "ShopRing"
+shopRing.Shape = Enum.PartType.Cylinder
+shopRing.Size = Vector3.new(0.4, 30, 30)
+shopRing.CFrame = CFrame.new(30, 61.08, -41.5) * CFrame.Angles(0, 0, math.rad(90))
+shopRing.Anchored, shopRing.CanCollide = true, false
+shopRing.CanTouch, shopRing.CanQuery, shopRing.CastShadow = false, false, false
+shopRing.Material, shopRing.Color = Enum.Material.Neon, HOLO
+shopRing.Transparency = 0.82
+shopRing.Parent = kiosk
 
 local face = Instance.new("SurfaceGui")
 face.Name = "KioskFace"
 face.Face = Enum.NormalId.Back
 face.CanvasSize = Vector2.new(560, 220)
 face.LightInfluence = 0
-face.Parent = kiosk.Backboard
+face.Parent = backboard
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, 0, 0.62, 0)
 title.BackgroundTransparency = 1
-title.Font = Enum.Font.GothamBold
+title.Font = Enum.Font.GothamBlack
 title.TextScaled = true
-title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextColor3 = Color3.fromRGB(235, 250, 255)
 title.Text = "SHOP"
 title.Parent = face
 local sub = Instance.new("TextLabel")
@@ -281,19 +370,9 @@ sub.Size = UDim2.new(1, 0, 0.3, 0)
 sub.BackgroundTransparency = 1
 sub.Font = Enum.Font.GothamBold
 sub.TextScaled = true
-sub.TextColor3 = Color3.fromRGB(80, 32, 0)
+sub.TextColor3 = HOLO
 sub.Text = "PRESS  E"
 sub.Parent = face
-
-for _, x in ipairs({ 21, 39 }) do
-	local spot = Instance.new("SpotLight")
-	spot.Face = Enum.NormalId.Bottom
-	spot.Angle, spot.Range, spot.Brightness = 80, 26, 2.2
-	spot.Color = Color3.fromRGB(255, 196, 140)
-	local holder = makePart(kiosk, "KioskLamp", Vector3.new(2, 0.6, 2), Vector3.new(x, 84, -44), Enum.Material.Neon, Color3.fromRGB(255, 214, 170))
-	holder.Transparency = 0.1
-	spot.Parent = holder
-end
 
 local prompt = Instance.new("ProximityPrompt")
 prompt.ActionText = "OPEN SHOP"
@@ -485,7 +564,7 @@ for i, z in ipairs({ -30, -80, -130, -180, -230, -280 }) do
 	local strip = makePart(arena, "Emergency_" .. i, Vector3.new(22, 0.3, 1.1), Vector3.new(0, 24.6, z), Enum.Material.Neon, Color3.fromRGB(120, 22, 18))
 	strip.Transparency = 0.25
 	local el = Instance.new("PointLight")
-	el.Color, el.Range, el.Brightness, el.Shadows = Color3.fromRGB(255, 70, 50), 46, 0.85, false
+	el.Color, el.Range, el.Brightness, el.Shadows = Color3.fromRGB(255, 70, 50), 30, 0.5, false
 	el.Parent = strip
 end
 
@@ -496,22 +575,62 @@ arena.WorldPivot = CFrame.new(0, 0, -160)
 --// ===================================================================
 local watcher = Instance.new("Model")
 watcher.Name = "TheWatcher"
-local wTorso = makePart(watcher, "Torso", Vector3.new(4.5, 8, 2.4), Vector3.new(0, 6, 0), Enum.Material.Slate, Color3.fromRGB(6, 6, 9))
-local wHead = makePart(watcher, "Head", Vector3.new(3, 3, 3), Vector3.new(0, 11.5, 0), Enum.Material.Slate, Color3.fromRGB(6, 6, 9))
+
+--// 11 studs of thin black wood with the house hanging off it. Core parts keep
+--// their names - EchoManager animates Torso / Head / Arms / Legs and pins
+--// anything named Decor_* to the torso every single frame.
+local SLATE = Color3.fromRGB(5, 5, 8)
+local BONE = Color3.fromRGB(26, 24, 30)
+local COAT = Color3.fromRGB(9, 9, 12)
+
+local wTorso = makePart(watcher, "Torso", Vector3.new(4.5, 8, 2.4), Vector3.new(0, 6, 0), Enum.Material.Slate, SLATE)
+local wHead = makePart(watcher, "Head", Vector3.new(3, 3, 3), Vector3.new(0, 11.5, 0), Enum.Material.Slate, SLATE)
 local eyeL = makePart(watcher, "EyeLeft", Vector3.new(0.8, 0.5, 0.2), Vector3.new(-0.75, 11.8, 1.6), Enum.Material.Neon, Color3.fromRGB(255, 40, 40))
 local eyeR = makePart(watcher, "EyeRight", Vector3.new(0.8, 0.5, 0.2), Vector3.new(0.75, 11.8, 1.6), Enum.Material.Neon, Color3.fromRGB(255, 40, 40))
-local armL = makePart(watcher, "ArmLeft", Vector3.new(1.4, 7, 1.4), Vector3.new(-3, 6, 0), Enum.Material.Slate, Color3.fromRGB(6, 6, 9))
-local armR = makePart(watcher, "ArmRight", Vector3.new(1.4, 7, 1.4), Vector3.new(3, 6, 0), Enum.Material.Slate, Color3.fromRGB(6, 6, 9))
-for _, p in ipairs({ wTorso, wHead, eyeL, eyeR, armL, armR }) do
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanTouch = false
-	p.CanQuery = false
+local armL = makePart(watcher, "ArmLeft", Vector3.new(1.4, 7, 1.4), Vector3.new(-3, 5.1, 0), Enum.Material.Slate, SLATE)
+local armR = makePart(watcher, "ArmRight", Vector3.new(1.4, 7, 1.4), Vector3.new(3, 5.1, 0), Enum.Material.Slate, SLATE)
+
+--// hands and horns move with the arm / head they belong to (EchoManager poses them)
+makePart(watcher, "HandLeft", Vector3.new(1.6, 2.4, 1.5), Vector3.new(-3, 0.4, 0), Enum.Material.Slate, SLATE)
+makePart(watcher, "HandRight", Vector3.new(1.6, 2.4, 1.5), Vector3.new(3, 0.4, 0), Enum.Material.Slate, SLATE)
+for _, sx in ipairs({ -1, 1 }) do
+	local horn = makePart(watcher, (sx < 0) and "HornLeft" or "HornRight", Vector3.new(0.55, 2.8, 0.55), Vector3.new(sx * 1.15, 13.2, 0.3), Enum.Material.Slate, BONE)
+	horn.CFrame = CFrame.new(sx * 1.15, 13.2, 0.3) * CFrame.Angles(0, 0, sx * -0.42)
+end
+
+--// the shell: collar, shoulder plates, ribs, spine and a coat that hangs off it
+makePart(watcher, "Decor_Collar", Vector3.new(6.3, 1.2, 3.1), Vector3.new(0, 9.7, 0), Enum.Material.Slate, BONE)
+makePart(watcher, "Decor_ShoulderL", Vector3.new(2.0, 1.8, 2.0), Vector3.new(-3.0, 9.3, 0), Enum.Material.Slate, BONE)
+makePart(watcher, "Decor_ShoulderR", Vector3.new(2.0, 1.8, 2.0), Vector3.new(3.0, 9.3, 0), Enum.Material.Slate, BONE)
+local RIBS = { 5.2, 4.4, 3.5, 2.5 }
+for i, rw in ipairs(RIBS) do
+	local rib = makePart(watcher, "Decor_Rib" .. i, Vector3.new(rw, 0.36, 0.42), Vector3.new(0, 8.2 - (i - 1) * 1.15, -1.5), Enum.Material.Slate, BONE)
+	rib.Transparency = 0.12
+end
+makePart(watcher, "Decor_Spine", Vector3.new(0.55, 6.4, 0.5), Vector3.new(0, 5.6, 1.35), Enum.Material.Slate, BONE)
+local cape = makePart(watcher, "Decor_Cape", Vector3.new(5.4, 3.0, 0.28), Vector3.new(0, 4.0, 1.55), Enum.Material.Fabric, COAT)
+cape.Transparency = 0.05
+for i = 1, 3 do
+	local flap = makePart(watcher, "Decor_Coat" .. i, Vector3.new(1.55, 3.2 + (i % 2) * 0.5, 0.22), Vector3.new((i - 2) * 1.75, 1.6, 1.55), Enum.Material.Fabric, COAT)
+	flap.Transparency = 0.05
+end
+
+for _, p in ipairs(watcher:GetChildren()) do
+	if p:IsA("BasePart") then
+		p.Anchored = true
+		p.CanCollide, p.CanTouch, p.CanQuery = false, false, false
+		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	end
 end
 watcher.PrimaryPart = wTorso
 local wLight = Instance.new("PointLight")
-wLight.Color, wLight.Range, wLight.Brightness, wLight.Parent = Color3.fromRGB(255, 40, 40), 12, 1.2, wTorso
+wLight.Color, wLight.Range, wLight.Brightness, wLight.Shadows = Color3.fromRGB(255, 40, 40), 16, 0.9, false
+wLight.Parent = wTorso
+local wEyeLight = Instance.new("PointLight")
+wEyeLight.Color, wEyeLight.Range, wEyeLight.Brightness = Color3.fromRGB(255, 60, 45), 9, 0.55
+wEyeLight.Parent = wHead
 watcher.Parent = Workspace
+
 
 --// ===================================================================
 --//  ATMOSPHERE  (motion and light the rooms need - no gameplay change)
@@ -528,7 +647,7 @@ for i, z in ipairs({ -40, -88, -136, -184, -232, -280 }) do
 	bulb.Transparency = 0.12
 	bulb.CanQuery, bulb.CastShadow = false, false
 	local light = Instance.new("PointLight")
-	light.Color, light.Range, light.Brightness, light.Shadows = Color3.fromRGB(255, 176, 120), 34, 0.5, false
+	light.Color, light.Range, light.Brightness, light.Shadows = Color3.fromRGB(255, 176, 120), 22, 0.34, false
 	light.Parent = bulb
 	bulbs[#bulbs + 1] = { part = bulb, light = light, seed = i * 1.7 }
 end
@@ -560,7 +679,7 @@ task.spawn(function()
 		local t = os.clock()
 		for _, b in ipairs(bulbs) do
 			local burn = math.clamp((math.noise(t * 0.8, b.seed) + 0.35) * 0.9, 0, 1)
-			b.light.Brightness = 0.28 + burn * 0.42
+			b.light.Brightness = 0.16 + burn * 0.3
 			b.part.Transparency = 0.08 + (1 - burn) * 0.22
 		end
 		for i, p in ipairs(ceilLights) do
@@ -568,6 +687,13 @@ task.spawn(function()
 		end
 		if gateGlow then
 			gateGlow.Transparency = 0.26 + 0.2 * (0.5 + 0.5 * math.sin(t * 1.7))
+		end
+		--// the shop holograms breathe and turn: the only moving thing in the lobby
+		for i, h in ipairs(holoCubes) do
+			if h.part.Parent then
+				h.part.CFrame = CFrame.new(h.base + Vector3.new(0, math.sin(t * 1.6 + i * 0.7) * 0.16, 0))
+					* CFrame.Angles(0, t * h.spd + i, 0)
+			end
 		end
 		task.wait(0.07)
 	end

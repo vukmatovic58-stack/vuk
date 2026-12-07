@@ -50,9 +50,10 @@ for i = 1, 6 do
 end
 local watcher = Instance.new("Model", Workspace)
 watcher.Name = "TheWatcher"
-for _, n in ipairs({ "Torso", "Head", "EyeLeft", "EyeRight", "ArmLeft", "ArmRight" }) do
+for _, n in ipairs({ "Torso", "Head", "EyeLeft", "EyeRight", "ArmLeft", "ArmRight", "HandLeft", "HandRight", "HornLeft", "HornRight", "Decor_Cape", "Decor_Rib1", "Decor_Collar" }) do
 	local p = Instance.new("Part", watcher)
 	p.Name = n
+	p.Position = Vector3.new(0, 6, 0)
 end
 __players = {}
 for i = 1, 2 do

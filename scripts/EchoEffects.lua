@@ -328,8 +328,29 @@ local function softGlow(pos, range, brightness, life, color)
 	Debris:AddItem(bulb, life + 0.1)
 end
 
-EchoRevealEvent.OnClientEvent:Connect(function(pos, radius, duration, color)
+EchoRevealEvent.OnClientEvent:Connect(function(pos, radius, duration, color, hidden)
 	local col = color or Color3.fromRGB(0, 200, 255)
+
+	--// THE HIDDEN PING. The server only ever sends this to the player who
+	--// fired it, and with `hidden` set it draws NOTHING in the world: no ring,
+	--// no glow, no floor wash, no lens kick and no sound anyone can place.
+	--// The only thing that happens is the bodies inside the radius lighting up
+	--// - and only on this client, for a few seconds, for this player.
+	if hidden then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= player and plr.Character then
+				local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+				if hrp and (hrp.Position - pos).Magnitude <= radius then
+					revealPlayer(plr.Character, duration)
+				end
+			end
+		end
+		--// the caster still needs to know the key registered: one quiet tick
+		--// that nobody else in the house can hear
+		pingSound(pos, 0.16, 1.85)
+		return
+	end
+
 	local waveTime = math.min(duration * 0.7, 1.5)
 
 	pulseWall(pos, radius, waveTime, col, 0.35)
@@ -417,9 +438,8 @@ end)
 
 NoiseEvent.OnClientEvent:Connect(function(kind, pos)
 	if typeof(pos) ~= "Vector3" then return end
-	if kind == "DECOY" then
-		ringAt(pos, 30, 1.2, Color3.fromRGB(60, 210, 255), 0.35)
-	else
+	--// footprints and sprints: a sound you can almost see. no fake pings.
+	if kind ~= "DECOY" then
 		ringAt(pos, 18, 1.0, Color3.fromRGB(255, 190, 80), 0.45)
 		pingSound(pos, 0.7, 1.4)
 	end
@@ -570,7 +590,6 @@ end)
 
 local SFX = {
 	sonar = { id = "rbxasset://sounds/electronicpingshort.wav", vol = 0.90, pitch = 0.85, dist = 260 },
-	decoy = { id = "rbxasset://sounds/electronicpingshort.wav", vol = 0.70, pitch = 1.20, dist = 220 },
 	clap = { id = "rbxasset://sounds/swoosh.wav", vol = 1.15, pitch = 1.25, dist = 220 },
 	hit = { id = "rbxasset://sounds/snap.mp3", vol = 0.95, pitch = 1.00, dist = 170 },
 	kill = { id = "rbxasset://sounds/uuhhh.mp3", vol = 1.00, pitch = 0.90, dist = 240 },
@@ -653,7 +672,6 @@ local POPUP_SFX = {
 	{ "GRABBED YOU", "growl" },
 	{ "WOKE UP", "growl" },
 	{ "TOO LOUD", "tick" },
-	{ "DECOY", "decoy" },
 	{ "NOBODY MADE IT OUT", "lose" },
 }
 PopupEvent.OnClientEvent:Connect(function(text)
@@ -969,23 +987,6 @@ local SONAR_PUSH = pose{
 	root = { dz = -0.08, dy = 0.04 },
 }
 
--- the decoy: overhand throw with a proper follow-through across the body
-local THROW_WIND = pose{
-	shR = { p = -58, r = -30 }, elbR = { p = 88 },
-	shL = { p = 16, r = 8 }, elbL = { p = 30 },
-	waist = { y = -20 }, neck = { y = -10 },
-	root = { dy = -0.04 },
-}
-local THROW_REL = pose{
-	shR = { p = 72, r = -10 }, elbR = { p = 8 },
-	shL = { p = -12 }, elbL = { p = 10 },
-	waist = { y = 16 }, neck = { y = 12 },
-}
-local THROW_FOLLOW = pose{
-	shR = { p = 40, r = -34 }, elbR = { p = 34 },
-	waist = { y = 8 },
-}
-
 -- caught by the watcher: both arms up, shoulders rolling
 local STRUGGLE = pose{
 	shR = { p = 96, r = 26 }, shL = { p = 96, r = -26 },
@@ -1070,17 +1071,6 @@ local CLIPS = {
 			{ t = 0.310, pose = SONAR_PUSH },
 			{ t = 0.440, pose = SONAR_CHARGE, ease = "outCubic" },
 			{ t = 0.600, pose = NEUTRAL, ease = "inOutQuad" },
-		},
-	},
-	throw = {
-		dur = 0.52, hit = 0.160, hold = 0.020,
-		poses = {
-			{ t = 0.00, pose = NEUTRAL },
-			{ t = 0.090, pose = THROW_WIND, ease = "outQuad" },
-			{ t = 0.160, pose = THROW_REL, ease = "inCubic" },
-			{ t = 0.250, pose = THROW_FOLLOW, ease = "outQuad" },
-			{ t = 0.380, pose = THROW_FOLLOW },
-			{ t = 0.520, pose = NEUTRAL, ease = "inOutQuad" },
 		},
 	},
 	struggle = {
@@ -1554,8 +1544,6 @@ if ActionEvent then
 			end
 		elseif kind == "Pulse" then
 			playClip(char, "pulse")
-		elseif kind == "Decoy" then
-			playClip(char, "throw")
 		elseif kind == "Crouch" then
 			local st = stateFor(char)
 			if st then st.crouchWant = value and true or false end
@@ -1583,13 +1571,6 @@ end)
 EchoRevealEvent.OnClientEvent:Connect(function(pos)
 	local who = charNear(pos, 6)
 	if who then playClip(who, "pulse") end
-end)
-
-NoiseEvent.OnClientEvent:Connect(function(kind, pos)
-	if kind == "DECOY" then
-		local who = charNear(pos, 6)
-		if who then playClip(who, "throw") end
-	end
 end)
 
 KnockbackEvent.OnClientEvent:Connect(function()

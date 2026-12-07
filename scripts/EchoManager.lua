@@ -37,6 +37,7 @@ local ROUND_TIME = 180
 local SUDDEN_DEATH_TIME = 20
 local BEACON_HOLD = 20
 local SONAR_RADIUS = 65
+local WIDE_SONAR_RADIUS = 92
 local SONAR_COOLDOWN = 10
 local CLAP_COOLDOWN = 3.0
 local GRAB_TIME = 25
@@ -45,17 +46,16 @@ local KILL_REWARD = 25
 local WIN_REWARD = 50
 
 local UPGRADES = {
-	LongerSonar = { price = 200, name = "LONGER SONAR", desc = "Reveal lasts 4s" },
+	LongerSonar = { price = 200, name = "LONGER SONAR", desc = "Reveal lasts 4.5s" },
 	DoubleJump = { price = 300, name = "DOUBLE JUMP", desc = "Jump again in mid-air" },
-	RainbowWave = { price = 400, name = "RAINBOW WAVE", desc = "Colour-shifting sonar" },
-	DecoyEcho = { price = 240, name = "DECOY ECHO", desc = "1 fake ping per round" },
+	WideBand = { price = 400, name = "WIDE BAND", desc = "Sonar reaches 92 studs" },
 	SilentSoles = { price = 160, name = "SILENT SOLES", desc = "No prints, half noise" },
 	SwiftFeet = { price = 300, name = "SWIFT FEET", desc = "+15% walk speed" },
 	RichVein = { price = 180, name = "RICH VEIN", desc = "Coins are worth double" },
 	CoolHead = { price = 320, name = "COOL HEAD", desc = "Sonar every 7s" },
 	IronSkin = { price = 350, name = "IRON SKIN", desc = "130 max health" },
 }
-local UPGRADE_ORDER = { "LongerSonar", "DoubleJump", "RainbowWave", "DecoyEcho", "SilentSoles", "SwiftFeet", "RichVein", "CoolHead", "IronSkin" }
+local UPGRADE_ORDER = { "LongerSonar", "DoubleJump", "WideBand", "SilentSoles", "SwiftFeet", "RichVein", "CoolHead", "IronSkin" }
 
 local MODIFIERS = {
 	{ id = "NONE", name = "NORMAL NIGHT", desc = "Standard rules." },
@@ -74,7 +74,6 @@ local ownedUpgrades = {}
 local inTutorial = {}
 local lastPulse, lastClap = {}, {}
 local sonarUses = {}
-local decoysLeft = {}
 local noiseLevel, crouchState, lastNoisePing = {}, {}, {}
 local grabActive, grabOwner = {}, nil
 local ghostCooldown = {}
@@ -250,6 +249,22 @@ if wTorso and wHead and wArmL and wArmR then
 	wMouth.Size = Vector3.new(1.5, 0.34, 0.22)
 end
 
+--// the shell EchoWorld builds onto it: everything named Decor_* is pinned to
+--// the torso every frame, so the coat, ribs and collar ride the animation
+--// instead of being left standing at the spawn point. Hands and horns belong
+--// to the arm and the head they were built on and are posed with them.
+local wHandL = watcher:FindFirstChild("HandLeft")
+local wHandR = watcher:FindFirstChild("HandRight")
+local wHornL = watcher:FindFirstChild("HornLeft")
+local wHornR = watcher:FindFirstChild("HornRight")
+local DECOR_ORIGIN = CFrame.new(0, 6, 0)
+local wDecor = {}
+for i, p in ipairs(watcher:GetChildren()) do
+	if p:IsA("BasePart") and string.sub(p.Name, 1, 6) == "Decor_" then
+		wDecor[#wDecor + 1] = { part = p, offset = DECOR_ORIGIN:ToObjectSpace(p.CFrame), seed = i * 0.9 }
+	end
+end
+
 local function turnTowards(current, goal, alpha)
 	local delta = math.atan(math.sin(goal - current), math.cos(goal - current))
 	return current + delta * math.clamp(alpha, 0, 1)
@@ -321,7 +336,15 @@ local function poseWatcher(now, dt)
 	-- torso pivots at the hips, not the chest
 	local roll = math.sin(watcherPhase) * 0.045
 	local body = root * CFrame.Angles(watcherLean, 0, roll)
-	wTorso.CFrame = body * CFrame.new(0, RIG.torsoY, 0)
+	local torsoCF = body * CFrame.new(0, RIG.torsoY, 0)
+	wTorso.CFrame = torsoCF
+	for _, d in ipairs(wDecor) do
+		if d.part.Parent then
+			--// cloth lags the body, so the coat swings a beat behind the step
+			local sway = math.sin(now * 1.7 + d.seed) * 0.035
+			d.part.CFrame = torsoCF * d.offset * CFrame.Angles(sway, 0, sway * 0.5)
+		end
+	end
 
 	-- legs stride from the hip joints
 	wLegL.CFrame = root * CFrame.new(-RIG.hipX, 0, 0) * CFrame.Angles(s * legAmp, 0, 0) * CFrame.new(0, -RIG.legLen * 0.5, 0)
@@ -345,15 +368,21 @@ local function poseWatcher(now, dt)
 	local headCF = body * CFrame.new(0, RIG.headY, 0.18) * CFrame.Angles(headPitch, headYaw, math.sin(now * 2.1) * 0.03)
 	wHead.CFrame = headCF
 
+	if wHornL then wHornL.CFrame = headCF * CFrame.new(-1.15, 1.25, 0.3) * CFrame.Angles(0, 0, 0.42) end
+	if wHornR then wHornR.CFrame = headCF * CFrame.new(1.15, 1.25, 0.3) * CFrame.Angles(0, 0, -0.42) end
 	if wEyeL then wEyeL.CFrame = headCF * CFrame.new(-0.72, 0.32, -1.58) end
 	if wEyeR then wEyeR.CFrame = headCF * CFrame.new(0.72, 0.32, -1.58) end
 	if wMouth then wMouth.CFrame = headCF * CFrame.new(0, -0.62, -1.60) * CFrame.Angles(0, 0, math.sin(now * 3) * 0.05) end
 
 	-- arms: hang long, swing opposite the legs, hurl forward on the grab
-	wArmL.CFrame = body * CFrame.new(-RIG.shoulderX, RIG.shoulderY, 0)
+	local armLCF = body * CFrame.new(-RIG.shoulderX, RIG.shoulderY, 0)
 		* CFrame.Angles(-s * armAmp - armFwd, 0, -armOut) * CFrame.new(0, -RIG.armLen * 0.5, 0)
-	wArmR.CFrame = body * CFrame.new(RIG.shoulderX, RIG.shoulderY, 0)
+	local armRCF = body * CFrame.new(RIG.shoulderX, RIG.shoulderY, 0)
 		* CFrame.Angles(s * armAmp - armFwd, 0, armOut) * CFrame.new(0, -RIG.armLen * 0.5, 0)
+	wArmL.CFrame = armLCF
+	wArmR.CFrame = armRCF
+	if wHandL then wHandL.CFrame = armLCF * CFrame.new(0, -RIG.armLen * 0.5 - 1.15, 0) end
+	if wHandR then wHandR.CFrame = armRCF * CFrame.new(0, -RIG.armLen * 0.5 - 1.15, 0) end
 end
 
 task.spawn(function()
@@ -691,30 +720,46 @@ end
 --// ===================================================================
 local function applyLighting(dark)
 	if not dark then
-		Lighting.Brightness = 0.95
-		Lighting.Ambient = Color3.fromRGB(52, 54, 64)
-		Lighting.OutdoorAmbient = Color3.fromRGB(56, 58, 68)
-		Lighting.FogColor = Color3.fromRGB(100, 106, 120)
-		Lighting.FogEnd = 380
-		Lighting.ExposureCompensation = -0.1
+		--// lobby light: exactly the numbers EchoWorld boots the server on, so
+		--// the lobby looks the same before a round and after one
+		Lighting.Brightness = 0.32
+		Lighting.Ambient = Color3.fromRGB(6, 7, 9)
+		Lighting.OutdoorAmbient = Color3.fromRGB(5, 6, 8)
+		Lighting.FogColor = Color3.fromRGB(6, 7, 9)
+		Lighting.FogStart = 8
+		Lighting.FogEnd = 70
+		Lighting.ExposureCompensation = -0.2
+		pcall(function()
+			Lighting.EnvironmentDiffuseScale = 0.16
+			Lighting.EnvironmentSpecularScale = 0.2
+		end)
 		return
 	end
 	local id = currentModifier.id
-	Lighting.Brightness = 0.5
-	Lighting.Ambient = Color3.fromRGB(18, 18, 24)
-	Lighting.OutdoorAmbient = Color3.fromRGB(14, 14, 20)
-	Lighting.FogColor = Color3.fromRGB(8, 8, 11)
-	Lighting.ExposureCompensation = -1.05
-	Lighting.FogEnd = 46
+	--// THE HOUSE. Ambient is nearly zero: you see what a bulb or an emergency
+	--// strip is touching, and the fog eats everything past ~45 studs. Somebody
+	--// 30 studs away is a shape. Somebody 45 away is not there.
+	Lighting.Brightness = 0.1
+	Lighting.Ambient = Color3.fromRGB(4, 4, 6)
+	Lighting.OutdoorAmbient = Color3.fromRGB(3, 3, 5)
+	Lighting.FogColor = Color3.fromRGB(4, 5, 7)
+	Lighting.FogStart = 5
+	Lighting.FogEnd = 44
+	Lighting.ExposureCompensation = -1.5
+	pcall(function()
+		Lighting.EnvironmentDiffuseScale = 0.08
+		Lighting.EnvironmentSpecularScale = 0.1
+	end)
 	if id == "FOG" then
-		Lighting.FogEnd = 62
-		Lighting.ExposureCompensation = -0.75
+		Lighting.FogEnd = 56
+		Lighting.ExposureCompensation = -1.2
 	elseif id == "BLACKOUT" then
-		Lighting.Brightness = 0.08
-		Lighting.Ambient = Color3.fromRGB(5, 5, 8)
-		Lighting.OutdoorAmbient = Color3.fromRGB(5, 5, 8)
-		Lighting.FogEnd = 18
-		Lighting.ExposureCompensation = -2.3
+		Lighting.Brightness = 0
+		Lighting.Ambient = Color3.fromRGB(0, 0, 0)
+		Lighting.OutdoorAmbient = Color3.fromRGB(0, 0, 0)
+		Lighting.FogStart = 2
+		Lighting.FogEnd = 16
+		Lighting.ExposureCompensation = -2.6
 	end
 end
 
@@ -752,9 +797,9 @@ local function spawnFakeCheckpoints()
 	for i = 1, 7 do
 		local fake = makePart(roundFolder, "FakeCheckpoint_" .. i, Vector3.new(10, 0.5, 10), randomArenaPoint(1.3), Enum.Material.SmoothPlastic, cpCol)
 		fake.CanCollide = false
-		fake.Transparency = 0.94
+		fake.Transparency = 0.8
 		local fl = Instance.new("PointLight")
-		fl.Color, fl.Range, fl.Brightness, fl.Enabled, fl.Parent = cpCol, 9, 0.3, false, fake
+		fl.Color, fl.Range, fl.Brightness, fl.Enabled, fl.Parent = cpCol, 11, 0.4, true, fake
 		fake.Touched:Connect(function(hit)
 			local p = playerFromHit(hit)
 			if not p or not activePlayers[p] then return end
@@ -775,9 +820,11 @@ local function spawnBeacon()
 	local cpCol = Color3.fromRGB(90, 120, 160)
 	beacon = makePart(roundFolder, "FinishBeacon", Vector3.new(10, 0.5, 10), randomArenaPoint(1.3), Enum.Material.SmoothPlastic, cpCol)
 	beacon.CanCollide = false
-	beacon.Transparency = 0.94
+	--// both the real pad and the fakes are only readable from close: a faint
+	--// rim of cold light on the floor that you have to walk onto to be sure
+	beacon.Transparency = 0.8
 	local bl = Instance.new("PointLight")
-	bl.Color, bl.Range, bl.Brightness, bl.Enabled, bl.Parent = cpCol, 9, 0.3, false, beacon
+	bl.Color, bl.Range, bl.Brightness, bl.Enabled, bl.Parent = cpCol, 11, 0.4, true, beacon
 	beacon.Touched:Connect(function(hit)
 		if not roundActive or roundWinner or beaconHolder or suddenDeath then return end
 		local plr = playerFromHit(hit)
@@ -895,7 +942,6 @@ local function resetPlayerRoundState(plr)
 	noiseLevel[plr] = 0
 	crouchState[plr] = false
 	sonarUses[plr] = 0
-	decoysLeft[plr] = ownedUpgrades[plr] and ownedUpgrades[plr].DecoyEcho and 1 or 0
 	lastNoisePing[plr] = nil
 end
 
@@ -1056,7 +1102,7 @@ local function endRound(winner, reason)
 		noiseLevel[plr] = 0
 		crouchState[plr] = false
 		lastNoisePing[plr] = nil
-		HudEvent:FireClient(plr, 0, false, decoysLeft[plr] or 0, nil)
+		HudEvent:FireClient(plr, 0, false, nil)
 	end
 
 	if winner then
@@ -1466,7 +1512,7 @@ local function setupPlayer(player)
 	local wins = Instance.new("IntValue")
 	wins.Name, wins.Value, wins.Parent = "Wins", 0, ls
 
-	ownedUpgrades[player] = { LongerSonar = false, DoubleJump = false, RainbowWave = false, DecoyEcho = false, SilentSoles = false, SwiftFeet = false, RichVein = false, CoolHead = false, IronSkin = false }
+	ownedUpgrades[player] = { LongerSonar = false, DoubleJump = false, WideBand = false, SilentSoles = false, SwiftFeet = false, RichVein = false, CoolHead = false, IronSkin = false }
 	inTutorial[player] = true
 	--// failsafe: never let a stuck tutorial pause the whole server
 	task.delay(60, function()
@@ -1526,7 +1572,6 @@ Players.PlayerRemoving:Connect(function(player)
 	ghostCooldown[player] = nil
 	lastDamager[player] = nil
 	sonarUses[player] = nil
-	decoysLeft[player] = nil
 	alertGuis[player] = nil
 	alertLevels[player] = nil
 	grabActive[player] = nil
@@ -1572,6 +1617,11 @@ ShopEvent.OnServerEvent:Connect(function(player, action, key)
 		ShopEvent:FireClient(player, upg)
 		return
 	end
+	if action == "Buy" and typeof(key) == "string" and UPGRADES[key] and upg[key] then
+		--// clicking a card you already own used to do nothing at all, silently
+		PopupEvent:FireClient(player, "ALREADY OWNED")
+		return
+	end
 	if action == "Buy" and typeof(key) == "string" and UPGRADES[key] and not upg[key] then
 		if spendCoins(player, UPGRADES[key].price) then
 			upg[key] = true
@@ -1587,8 +1637,6 @@ ShopEvent.OnServerEvent:Connect(function(player, action, key)
 				end
 			elseif key == "SwiftFeet" then
 				setSpeedFor(player)
-			elseif key == "DecoyEcho" then
-				decoysLeft[player] = math.max(decoysLeft[player] or 0, 1)
 			end
 			ShopEvent:FireClient(player, upg)
 			PopupEvent:FireClient(player, "PURCHASED " .. UPGRADES[key].name .. "!")
@@ -1662,16 +1710,19 @@ EchoEvent.OnServerEvent:Connect(function(player, action, arg)
 		lastPulse[player] = now
 		sonarUses[player] = (sonarUses[player] or 0) + 1
 		local dur = 2.5
-		if upg.LongerSonar then dur = 4.0 end
+		if upg.LongerSonar then dur = 4.5 end
 		if suddenDeath then dur = dur + 1.0 end
-		local col = Color3.fromRGB(0, 200, 255)
-		if upg.RainbowWave then col = Color3.fromHSV(math.random(), 0.9, 1) end
-		EchoRevealEvent:FireAllClients(root.Position, SONAR_RADIUS, dur, col)
+		--// THE SONAR IS INVISIBLE. Nothing is fired to anyone but the caster:
+		--// no ring, no glow, no sound for the room, so a ping leaves no trace
+		--// of where it came from. The caster's client only lights the bodies
+		--// it found, which is the whole payoff. The house still hears it.
+		local radius = upg.WideBand and WIDE_SONAR_RADIUS or SONAR_RADIUS
+		EchoRevealEvent:FireClient(player, root.Position, radius, dur, Color3.fromRGB(0, 200, 255), true)
 		hearNoise(root.Position)
 		for target in pairs(activePlayers) do
 			if target ~= player and target.Character then
 				local tRoot = target.Character:FindFirstChild("HumanoidRootPart")
-				if tRoot and tRoot:IsA("BasePart") and (tRoot.Position - root.Position).Magnitude <= SONAR_RADIUS then
+				if tRoot and tRoot:IsA("BasePart") and (tRoot.Position - root.Position).Magnitude <= radius then
 					if damagePlayer(target, player, 10) then
 						PopupEvent:FireClient(player, "SONAR BLASTED " .. target.Name .. "!")
 					else
@@ -1754,34 +1805,6 @@ EchoEvent.OnServerEvent:Connect(function(player, action, arg)
 		return
 	end
 
-	if action == "Decoy" then
-		if not upg.DecoyEcho then
-			PopupEvent:FireClient(player, "YOU DON'T OWN DECOY ECHO")
-			return
-		end
-		if (decoysLeft[player] or 0) <= 0 then
-			PopupEvent:FireClient(player, "NO DECOYS LEFT THIS ROUND")
-			return
-		end
-		decoysLeft[player] = decoysLeft[player] - 1
-		local decoy = Instance.new("Part")
-		decoy.Shape = Enum.PartType.Ball
-		decoy.Size = Vector3.new(1.6, 1.6, 1.6)
-		decoy.Position = root.Position
-		decoy.Anchored, decoy.CanCollide = true, false
-		decoy.Material, decoy.Transparency = Enum.Material.Neon, 0.55
-		decoy.Color = Color3.fromRGB(120, 220, 255)
-		decoy.Parent = roundFolder
-		game:GetService("Debris"):AddItem(decoy, 6)
-		task.delay(0.6, function()
-			if not decoy.Parent then return end
-			EchoRevealEvent:FireAllClients(decoy.Position, SONAR_RADIUS, 2.2, Color3.fromRGB(0, 200, 255))
-			NoiseEvent:FireAllClients("DECOY", decoy.Position)
-			hearNoise(decoy.Position)
-		end)
-		PopupEvent:FireClient(player, "DECOY DROPPED — MAKE YOUR MOVE")
-		return
-	end
 end)
 
 --// ===================================================================
@@ -1972,7 +1995,7 @@ task.spawn(function()
 						end
 						local pingLeft = nil
 						if currentModifier.id == "ONE_SONAR" then pingLeft = math.max(0, 1 - (sonarUses[plr] or 0)) end
-						HudEvent:FireClient(plr, math.floor(lvl), crouchState[plr] and true or false, decoysLeft[plr] or 0, pingLeft)
+						HudEvent:FireClient(plr, math.floor(lvl), crouchState[plr] and true or false, pingLeft)
 					end
 				end
 			end
