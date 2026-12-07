@@ -112,6 +112,19 @@ From then on the same pipe we already use updates BLUFF too — I push, your pla
 
 ---
 
+## Fastest install: the port 8099 page (no files, no HTTP setting)
+
+`python3 tools/serve8099.py` serves a page on **port 8099** with the three JSON blocks pre-filled:
+
+1. Open the live preview for port **8099** (the page titled *BLUFF — build files*).
+2. Plugins tab → **Arena Builder**.
+3. Click **Copy** on block 1 → click in the plugin box → **Ctrl+A**, **Ctrl+V** → **Build into Game**.
+4. Same for blocks 2 and 3. Then **Play**.
+
+This route never touches disk and does not need *Allow HTTP Requests* — the plugin only writes scripts.
+
+---
+
 ## Testing it
 
 - **Alone:** press Play, sit down, you'll be the liar half the time and the reader half the time. The house takes the other chair.
