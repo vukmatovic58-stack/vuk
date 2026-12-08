@@ -74,3 +74,16 @@ if exportsync:
 
 print("=== BLUFF ===")
 emit(BLUFF, "bluff", "bluff.json")
+
+# one block that builds the whole game: the plugin takes a scripts array,
+# so a single paste can create all three - no ordering, nothing to forget
+print("=== BLUFF (one paste) ===")
+combined = []
+for stem, name, parent, cls in BLUFF:
+    with open(stem + ".json") as f:
+        combined.extend(json.load(f)["scripts"])
+for target in ("BluffAll.json", os.path.join("live", "bluff-all.json")):
+    with open(target, "w") as f:
+        json.dump({"scripts": combined}, f, indent=1, ensure_ascii=True)
+        f.write("\n")
+    print("%-22s %d script(s), %d bytes" % (target, len(combined), os.path.getsize(target)))

@@ -13,10 +13,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
 
+# name shown on the page, file, one-line description, hero flag
 BUNDLES = [
-    ("Bluff", "1_BluffWorld.json", "1_BluffWorld.json", "builds the room, the table, the candles"),
-    ("Bluff", "2_BluffManager.json", "2_BluffManager.json", "runs the duel, the bot, the scores"),
-    ("Bluff", "3_BluffClient.json", "3_BluffClient.json", "HUD, cards, camera"),
+    ("BUILD EVERYTHING", "BluffAll.json",
+     "all three scripts in a single block - one paste, one click, the whole game", True),
+    ("1 / BluffWorld", "1_BluffWorld.json",
+     "the studio, the three tables, the sit prompts, the boards", False),
+    ("2 / BluffManager", "2_BluffManager.json",
+     "the duel logic, the house, the tells, the scores", False),
+    ("3 / BluffClient", "3_BluffClient.json",
+     "the lobby board, the pads, the cards, the HUD", False),
 ]
 
 
@@ -30,7 +36,7 @@ def read(name):
 
 def page():
     rows = []
-    for i, (game, name, path, what) in enumerate(BUNDLES, 1):
+    for i, (name, path, what, hero) in enumerate(BUNDLES, 1):
         body = read(path)
         if body is None:
             rows.append(
@@ -40,7 +46,7 @@ def page():
             continue
         size = len(body.encode("utf-8"))
         rows.append(
-            """<article class="card">
+            """<article class="card %s">
   <div class="head">
     <h3>%d. %s</h3>
     <span class="size">%s KB</span>
@@ -49,7 +55,7 @@ def page():
   <p class="what">%s</p>
   <textarea id="t%d" readonly spellcheck="false" rows="6">%s</textarea>
 </article>"""
-            % (i, name, "%.1f" % (size / 1024.0), i, what, i, esc(body))
+            % ("hero" if hero else "", i, name, "%.1f" % (size / 1024.0), i, what, i, esc(body))
         )
 
     html = ("""<!doctype html><html><head><meta charset="utf-8">
@@ -73,20 +79,24 @@ button.ok{background:#2fa860}
 textarea{width:100%;box-sizing:border-box;background:#0e0e12;color:#cdd3e0;border:1px solid #2a2a33;
   border-radius:8px;padding:10px;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
 .miss{border-color:#5a3a3a}
+.card.hero{border-color:#c9a227;background:#241f10}
+.card.hero h3{font-size:17px;color:#ffc83c}
+.card.hero button{background:#c9a227;color:#12110a}
+.card.hero textarea{min-height:120px}
 ol{color:#b9bfcc;font-size:14px;padding-left:20px}
 code{background:#0e0e12;padding:1px 5px;border-radius:4px;font-size:12px}
 </style></head><body><main>
 <h1>BLUFF — build files</h1>
-<p class="sub">Arena Builder plugin: copy one block, paste, <b>Build into Game</b>. Do them in order 1 → 3.</p>
+<p class="sub">Arena Builder plugin: <b>one paste builds the whole game.</b></p>
 __ROWS__
 <article class="card">
 <h3>How</h3>
 <ol>
 <li>Plugins tab → Arena Builder.</li>
-<li>Click <b>Copy</b> on block 1 here, click in the plugin's text box, <b>Ctrl+A</b>, <b>Ctrl+V</b>.</li>
-<li><b>Build into Game</b> → it should say <i>Created 1</i>.</li>
-<li>Repeat for 2 and 3.</li>
-<li>Press Play.</li>
+<li>Click <b>Copy</b> on the gold <b>BUILD EVERYTHING</b> block.</li>
+<li>Click in the plugin's text box, <b>Ctrl+A</b>, <b>Ctrl+V</b>.</li>
+<li><b>Build into Game</b> → it should say <i>Created 3</i>.</li>
+<li>Press Play. The three smaller blocks are only for repairing one file later.</li>
 </ol>
 <p class="what">If the Copy button is blocked: click inside the grey box, press Ctrl+A then Ctrl+C.</p>
 </article>

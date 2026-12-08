@@ -16,7 +16,9 @@ A television studio, not a dungeon. Bright floor, a lit board over the tables, a
 | 2 | **THE RULES** | this game's own clock: 20s to lie, 12s to pick, 5 to win, 9 rounds |
 | 3 | **MIXED** | both decks shuffled together |
 
-Walk in, pick a table on the board, sit. When both chairs are full the duel starts by itself. Alone? Press **PLAY THE HOUSE** — or wait 25 seconds and the house takes the empty chair anyway. Every table runs its own duel, so six people can play three matches at once.
+Walk in, read the floating tag over each table, and **press E at a chair** — or tap **SIT** on the lobby card if you would rather not walk. When both chairs are full the duel starts by itself. Alone? Press **PLAY THE HOUSE** — or wait 25 seconds and the house takes the empty chair anyway. Every table runs its own duel, so six people can play three matches at once.
+
+The lobby is physical on purpose: three tables in an arc, a tag over each one showing `THE ROOM · 1 CHAIR OPEN` and turning cyan when a duel is live, a leaderboard on the lit board over the stage, and the winner of each duel getting a ring of light while the loser is launched out of their chair.
 
 ## The round
 
@@ -76,14 +78,18 @@ People are consistent. A liar who undershoots once undershoots again. Reading th
 
 **Do not paste this into the ECHO place.** Two games in one place fight over the camera and the HUD. Make a new place.
 
-### Fastest: the port 8099 page
+### Fastest: the port 8099 page — one paste
 
 1. Studio → **New → Baseplate**, save it as *Bluff*.
 2. Open the live preview for **port 8099** (page titled *BLUFF — build files*).
-3. Plugins → **Arena Builder** → **Copy** block 1 on the page → click the plugin box → **Ctrl+A**, **Ctrl+V** → **Build into Game** → *Created 1*.
-4. Repeat for blocks **2** and **3**. Then **Play**.
+3. Plugins → **Arena Builder** → **Copy** on the gold **BUILD EVERYTHING** block → click the plugin box → **Ctrl+A**, **Ctrl+V** → **Build into Game** → it must say **Created 3**.
+4. Press **Play**.
+
+One block carries all three scripts, so there is no ordering to get wrong. The three smaller blocks exist only to repair a single file later.
 
 This route needs no file downloads and no *Allow HTTP Requests* — the plugin only writes scripts.
+
+**If the screen is empty,** the top-left of the game always shows a status light: `CONNECTING...` turns `LIVE` when the client reaches the server, and reads `NO SERVER - CHECK SCRIPTS` if `BluffManager` is missing. A red light means block 2 never landed; a missing game at all means block 3 never landed.
 
 ### Long way: the self-updating pipe
 

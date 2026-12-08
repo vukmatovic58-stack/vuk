@@ -114,6 +114,17 @@ boardSub.TextColor3 = CREAM
 boardSub.Text = "SIT DOWN  ·  ONE OF YOU IS LYING"
 boardSub.Parent = board:FindFirstChild("Face")
 
+local boardRanks = Instance.new("TextLabel")
+boardRanks.Name = "Ranks"
+boardRanks.Size = UDim2.fromScale(1, 0.34)
+boardRanks.Position = UDim2.fromScale(0, 0.36)
+boardRanks.BackgroundTransparency = 1
+boardRanks.Font = Enum.Font.Code
+boardRanks.TextSize = 24
+boardRanks.TextColor3 = CYAN
+boardRanks.Text = "TOP PLAYERS\n—"
+boardRanks.Parent = board:FindFirstChild("Face")
+
 --// ---------- four pillars holding the rig ----------
 local TRUSS = 0
 for _, x in ipairs({ -66, 66 }) do
@@ -167,7 +178,36 @@ for i = 1, TABLE_COUNT do
 		local ring = part("Ring", Vector3.new(7, 0.2, 7), seat.Position + Vector3.new(0, 0.15, 0), GOLD, model)
 		ring.Material = Enum.Material.Neon
 		ring.Transparency = 0.4
+
+		--// walk up and press E (or tap the button on a phone) to take the chair
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "Sit"
+		prompt.ActionText = "SIT"
+		prompt.ObjectText = THEMES[i]
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 18
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = seat
 	end
+
+	--// the tag over the table, so you can read the whole lobby from the door
+	local tag = Instance.new("BillboardGui")
+	tag.Name = "Status"
+	tag.Size = UDim2.fromOffset(300, 64)
+	tag.StudsOffset = Vector3.new(0, 7, 0)
+	tag.AlwaysOnTop = true
+	tag.Adornee = top
+	tag.Parent = top
+	local tagLabel = Instance.new("TextLabel")
+	tagLabel.Name = "Label"
+	tagLabel.Size = UDim2.fromScale(1, 1)
+	tagLabel.BackgroundTransparency = 0.25
+	tagLabel.BackgroundColor3 = DEEP
+	tagLabel.Font = Enum.Font.GothamBlack
+	tagLabel.TextSize = 26
+	tagLabel.TextColor3 = GOLD
+	tagLabel.Text = THEMES[i] .. "  ·  OPEN"
+	tagLabel.Parent = tag
 
 	local lamp = part("Lamp", Vector3.new(3, 1.4, 3), Vector3.new(x, FLOOR_Y + 20, -2), CREAM, model)
 	lamp.Material = Enum.Material.Neon
@@ -199,6 +239,9 @@ spawn.Neutral = true
 spawn.Color = GOLD
 spawn.Material = Enum.Material.Neon
 spawn.Parent = stage
+
+local doorSign = part("DoorSign", Vector3.new(30, 7, 0.6), Vector3.new(0, FLOOR_Y + 12, 56), DEEP)
+text(doorSign, "SIT AT A TABLE", GOLD, 40)
 
 --// ---------- light: a television studio, so a bright one ----------
 Lighting.Ambient = Color3.fromRGB(96, 96, 112)

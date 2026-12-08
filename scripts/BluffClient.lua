@@ -16,10 +16,22 @@ local Workspace = game:GetService("Workspace")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local camera = Workspace.CurrentCamera
-local stage = Workspace:WaitForChild("BluffStage", 30)
+local stage = Workspace:FindFirstChild("BluffStage")
+local ActionRemote = nil
+local StateRemote = nil
 
-local ActionRemote = RS:WaitForChild("BluffAction", 30)
-local StateRemote = RS:WaitForChild("BluffState", 30)
+local function getStage()
+	if not stage then
+		stage = Workspace:FindFirstChild("BluffStage")
+	end
+	return stage
+end
+
+local function fire(kind, value)
+	if ActionRemote then
+		ActionRemote:FireServer(kind, value)
+	end
+end
 
 local INK = Color3.fromRGB(16, 20, 44)
 local INK2 = Color3.fromRGB(26, 32, 66)
@@ -143,6 +155,18 @@ local themeChip = new("TextLabel", {
 }, topBar)
 corner(themeChip, 14)
 
+local linkLabel = new("TextLabel", {
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -100, 0.5, 0),
+	Size = UDim2.fromOffset(160, 30),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = GOLD,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "CONNECTING...",
+}, topBar)
+
 local leaveBtn = new("TextButton", {
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, -14, 0.5, 0),
@@ -221,7 +245,7 @@ local lobbySub = new("TextLabel", {
 	Font = Enum.Font.GothamMedium,
 	TextSize = 14,
 	TextColor3 = DIM,
-	Text = "Two chairs. One question. One liar.",
+	Text = "Walk up and press E, or tap SIT. Two chairs, one liar.",
 }, lobbyPanel)
 
 local rowFrames = {}
@@ -302,7 +326,7 @@ local lobbyFoot = new("TextLabel", {
 for i = 1, 3 do
 	rowBtns[i].Activated:Connect(function()
 		blip(1.1, 0.4)
-		ActionRemote:FireServer("Sit", i)
+		fire("Sit", i)
 	end)
 end
 
@@ -376,19 +400,19 @@ corner(waitLeave, 12)
 
 houseBtn.Activated:Connect(function()
 	blip(1.2, 0.45)
-	ActionRemote:FireServer("House")
+	fire("House")
 end)
 
 waitLeave.Activated:Connect(function()
 	blip(0.8, 0.35)
 	setPhase("lobby")
-	ActionRemote:FireServer("Leave")
+	fire("Leave")
 end)
 
 leaveBtn.Activated:Connect(function()
 	blip(0.8, 0.35)
 	setPhase("lobby")
-	ActionRemote:FireServer("Leave")
+	fire("Leave")
 end)
 
 --// ---------- the question, top third ----------
@@ -503,7 +527,7 @@ local function stepButton(label, delta, order)
 		valueText.Text = tostring(st.value)
 		blip(delta > 0 and 1.25 or 0.85, 0.22)
 		--// every press is a tell, and the other chair sees it live
-		ActionRemote:FireServer("Press", st.value)
+		fire("Press", st.value)
 	end)
 	return b
 end
@@ -631,7 +655,7 @@ for i = 1, 2 do
 		watchBox.Visible = true
 		watchTitle.Text = "YOU PICKED " .. c.Text
 		blip(1.4, 0.4)
-		ActionRemote:FireServer("Pick", i)
+		fire("Pick", i)
 	end)
 end
 
@@ -752,7 +776,7 @@ local function setPhase(p)
 	st.phase = p
 	lobbyPanel.Visible = (p == "lobby")
 	waitPanel.Visible = (p == "seat")
-	topBar.Visible = (p ~= "lobby")
+	topBar.Visible = true
 	scoreBar.Visible = (p ~= "lobby" and p ~= "seat")
 	questionCard.Visible = (p == "lie" or p == "wait" or p == "choose" or p == "reveal")
 	roundTag.Visible = questionCard.Visible
@@ -786,7 +810,8 @@ local seatCam = nil
 local shakeUntil = 0
 
 local function refreshSeatCam()
-	local model = stage and stage:FindFirstChild("Table" .. tostring(st.tableIndex))
+	local st_model = getStage()
+	local model = st_model and st_model:FindFirstChild("Table" .. tostring(st.tableIndex))
 	local seat = model and model:FindFirstChild(st.seat == 1 and "SeatA" or "SeatB")
 	if not seat then
 		seatCam = nil
@@ -857,7 +882,7 @@ local function applyLobby(a, b, c)
 	end
 end
 
-StateRemote.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g, h, i)
+local function onState(kind, a, b, c, d, e, f, g, h, i)
 	if kind == "Lobby" then
 		applyLobby(a, b, c)
 		if st.phase ~= "seat" then
@@ -992,6 +1017,30 @@ StateRemote.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g, h, i)
 			"\n\nBack to the lobby..."
 		blip(1.3, 0.5)
 	end
+end
+
+--// ---------- the link ----------
+--// The interface is built before this runs, so the screen is never empty
+--// while we look for the server, and a missing manager says so out loud.
+task.spawn(function()
+	for _ = 1, 120 do
+		local stateRem = RS:FindFirstChild("BluffState")
+		local actionRem = RS:FindFirstChild("BluffAction")
+		if stateRem and actionRem then
+			StateRemote = stateRem
+			ActionRemote = actionRem
+			StateRemote.OnClientEvent:Connect(onState)
+			linkLabel.Text = "LIVE"
+			linkLabel.TextColor3 = MINT
+			task.delay(2.5, function() linkLabel.Visible = false end)
+			print("[Bluff] client linked to server")
+			return
+		end
+		task.wait(0.5)
+	end
+	linkLabel.Text = "NO SERVER - CHECK SCRIPTS"
+	linkLabel.TextColor3 = RED
+	warn("[Bluff] no BluffState remote: BluffManager is missing or failed")
 end)
 
 --// ---------- controls ----------
@@ -1010,7 +1059,7 @@ local function submitLie()
 	tellLabels[1].Text = "Waiting for their pick..."
 	say("LIE SENT: " .. tostring(n))
 	blip(1.35, 0.45)
-	ActionRemote:FireServer("Lie", n)
+	fire("Lie", n)
 end
 
 sendButton.Activated:Connect(submitLie)

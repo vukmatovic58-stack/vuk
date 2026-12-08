@@ -160,22 +160,64 @@ local function locate(plr)
 end
 
 --// ---------- the lobby board ----------
-local function tableLine(t)
+local GOLD = Color3.fromRGB(255, 200, 60)
+local CYAN = Color3.fromRGB(96, 226, 255)
+
+local function statusOf(t)
 	local humans = seatedHumans(t)
 	local hasBot = false
 	for s = 1, 2 do
 		if t.seats[s] == Bot then hasBot = true end
 	end
-	local status = "OPEN"
-	if t.running then
-		status = "IN PLAY"
-	elseif humans == 2 then
-		status = "FULL"
-	elseif humans == 1 then
-		status = hasBot and "VS HOUSE" or "1 CHAIR OPEN"
+	if t.running then return "IN PLAY" end
+	if humans == 2 then return "FULL" end
+	if humans == 1 then return hasBot and "VS HOUSE" or "1 CHAIR OPEN" end
+	return "OPEN"
+end
+
+local function updateTags()
+	for _, t in ipairs(tables) do
+		local model = stage and stage:FindFirstChild("Table" .. t.i)
+		local top = model and model:FindFirstChild("Top")
+		local tag = top and top:FindFirstChild("Status")
+		local label = tag and tag:FindFirstChild("Label")
+		if label then
+			label.Text = t.theme .. "  ·  " .. statusOf(t)
+			label.TextColor3 = (statusOf(t) == "OPEN") and GOLD or CYAN
+		end
 	end
+end
+
+local function updateRanks()
+	local board = stage and stage:FindFirstChild("Board")
+	local face = board and board:FindFirstChild("Face")
+	local ranks = face and face:FindFirstChild("Ranks")
+	if not ranks then return end
+	local list = {}
+	for plr, rec in pairs(stats) do
+		if rec.wins > 0 or rec.reads > 0 then
+			table.insert(list, { name = plr.Name, wins = rec.wins, reads = rec.reads, hits = rec.hits })
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.wins == b.wins then return a.hits > b.hits end
+		return a.wins > b.wins
+	end)
+	local out = "TOP PLAYERS\n"
+	if #list == 0 then
+		out = out .. "— nobody yet —"
+	else
+		for i = 1, math.min(3, #list) do
+			out = out .. i .. ". " .. list[i].name .. "   " .. list[i].wins .. "W\n"
+		end
+	end
+	if ranks.Text ~= out then ranks.Text = out end
+end
+
+local function tableLine(t)
+	local status = statusOf(t)
 	local who = ""
-	if t.running or humans > 0 then
+	if t.running or seatedHumans(t) > 0 then
 		who = nameOf(t, 1) .. " vs " .. nameOf(t, 2)
 	end
 	return t.theme .. "|" .. status .. "|" .. who
@@ -188,6 +230,8 @@ local function lobbyLine(i)
 end
 
 local function broadcastLobby()
+	updateTags()
+	updateRanks()
 	local a, b, c = lobbyLine(1), lobbyLine(2), lobbyLine(3)
 	for _, p in ipairs(Players:GetPlayers()) do
 		StateRemote:FireClient(p, "Lobby", a, b, c)
@@ -358,22 +402,49 @@ local function readRate(plr)
 end
 
 --// ---------- seating actions ----------
-local function lobbySeat(plr, index)
+local function sitAt(plr, index, wantSeat)
 	local t = tables[tonumber(index) or 0]
 	if not t then return end
-	local current = locate(plr)
-	if current then return end
-	if t.running or t.seats[1] and t.seats[2] then
-		StateRemote:FireClient(plr, "Toast", "THAT TABLE IS FULL")
+	if locate(plr) then return end
+	if t.running then
+		StateRemote:FireClient(plr, "Toast", "THAT TABLE IS IN PLAY")
 		return
 	end
-	local s = 1
-	if t.seats[1] then s = 2 end
+	local s = nil
+	if wantSeat and not t.seats[wantSeat] then s = wantSeat end
+	if not s then
+		if not t.seats[1] then
+			s = 1
+		elseif not t.seats[2] then
+			s = 2
+		end
+	end
+	if not s then
+		StateRemote:FireClient(plr, "Toast", "BOTH CHAIRS ARE TAKEN")
+		return
+	end
 	t.seats[s] = plr
 	t.seatedAt[s] = os.clock()
 	placeBody(plr, seatCf(t, s))
 	StateRemote:FireClient(plr, "Sit", s, t.i, t.theme, nameOf(t, 1), nameOf(t, 2))
 	broadcastLobby()
+end
+
+--// every chair in the studio is a real place you can walk up to
+for i = 1, TABLE_COUNT do
+	local model = stage and stage:FindFirstChild("Table" .. i)
+	if model then
+		for s = 1, 2 do
+			local seat = model:FindFirstChild(s == 1 and "SeatA" or "SeatB")
+			local prompt = seat and seat:FindFirstChild("Sit")
+			local sig = prompt and prompt.Triggered
+			if sig and sig.Connect then
+				sig:Connect(function(plr)
+					sitAt(plr, i, s)
+				end)
+			end
+		end
+	end
 end
 
 local function leaveTable(plr, silent)
@@ -398,7 +469,7 @@ end
 
 ActionRemote.OnServerEvent:Connect(function(plr, kind, value)
 	if kind == "Sit" then
-		lobbySeat(plr, value)
+		sitAt(plr, value)
 		return
 	elseif kind == "Leave" then
 		leaveTable(plr)
@@ -551,6 +622,39 @@ local function runRound(t, liarSeat)
 	task.wait(REVEAL_TIME)
 end
 
+local function spotlight(plr)
+	local char = plr and plr.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local centre = root.Position
+	local bits = {}
+	for i = 1, 16 do
+		local p = Instance.new("Part")
+		p.Size = Vector3.new(0.9, 0.9, 0.9)
+		p.Anchored = true
+		p.CanCollide = false
+		p.Material = Enum.Material.Neon
+		p.Color = (i % 2 == 0) and GOLD or CYAN
+		p.Transparency = 0.1
+		local ang = i * (math.pi * 2 / 16)
+		p.Position = centre + Vector3.new(math.cos(ang) * 4, 3, math.sin(ang) * 4)
+		p.Parent = Workspace
+		table.insert(bits, p)
+	end
+	task.spawn(function()
+		for _ = 1, 34 do
+			for _, p in ipairs(bits) do
+				if p.Parent then
+					p.Position = p.Position + Vector3.new(0, 0.8, 0)
+					p.Transparency = math.min(1, p.Transparency + 0.028)
+				end
+			end
+			task.wait(0.06)
+		end
+		for _, p in ipairs(bits) do p:Destroy() end
+	end)
+end
+
 --// ---------- one duel ----------
 local function runMatch(t)
 	t.running = true
@@ -602,6 +706,7 @@ local function runMatch(t)
 			end
 			StateRemote:FireClient(p, "End", winnerName, t.scores[1], t.scores[2], readRate(p),
 				rec.wins, rec.losses, patternOf(p) or "NO PATTERN YET")
+			if winner == s then spotlight(p) end
 			freeBody(p)
 		end
 	end
