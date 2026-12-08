@@ -33,6 +33,59 @@ HARD RULES
   least 64 px tall; every tap plays a sound and changes colour; DisplayOrder 10.
   Keep each file under 800 lines; no globals, no shared module.
 
+LOOK & FEEL - this must pass as a top-50 Roblox game, not a prototype
+  Palette, used strictly: INK #10142C (screen base), PANEL #1A2042 (cards),
+  PAPER #F4F0E4 (text), GOLD #FFC83C (score, money, "yours"), MINT #6EF0BE
+  (correct, safe), RED #E6464C (wrong, danger, the liar pad), CYAN #60E2FF
+  (neutral info, tags). Never introduce a sixth accent, never pure black or
+  pure white, never more than two accents on one screen.
+  Type: GothamBlack for titles and numbers, GothamBold for labels and buttons,
+  Code for the big liar number and the score. Sizes 12 / 14 / 16 / 22 / 34 / 58.
+  TextScaled only on the two cards; everything else fixed size.
+  Shape: every card UICorner 14-20, every card a 2 px UIStroke in its accent at
+  0.4 transparency, every card a UIGradient from +8% brightness at the top to
+  base at the bottom. Flat fills look like a prototype; these three together
+  are what "Roblox game" looks like.
+  Depth: any modal sits on a full-screen scrim (INK, 0.45) behind it; HUD ZIndex
+  2, modal ZIndex 10; ScreenGui DisplayOrder 10, ResetOnSpawn false.
+  Layout: 12 / 16 / 24 spacing grid, 16 px padding inside cards, panels never
+  wider than 560 px before UIScale shrinks them, all panels vertically centred
+  in the upper two-thirds so a 390 x 844 phone keeps the bottom third clear.
+  Legibility test: hold the phone at arm's length - the question, the two
+  numbers and the timer must still be readable without squinting.
+
+ANIMATION CATALOG - TweenService only; nothing longer than 0.4 s except where
+  stated; every state change needs one motion and one sound or it is unfinished
+  button press   scale to 0.94 in 0.08 s, back to 1 in 0.18 s, EasingStyle
+                 Back, plus a tint flash to the accent and a blip
+  panel in       slide 24 px up and fade 0 to 1 in 0.28 s, Quint/Out; child rows
+                 stagger 0.05 s apart
+  panel out      0.15 s fade only, never a slide out
+  number change  scale punch 1.12 in 0.10 s then back, Quad/Out
+  card deal      two cards fly in from x -60 and x +60, 0.05 s apart, 0.30 s,
+                 Back/Out, fading 0 to 1
+  card pick      chosen card 1.05 with a gold stroke, other card fades to 0.45
+  reveal stamp   title scales 1.6 -> 1.0 in 0.25 s Back/Out then a 0.06 s shake;
+                 the wrong answer additionally flashes the scrim red at 0.25
+  timer          bar shrinks linearly; under 25% it turns RED and pulses
+                 transparency 0 to 0.35 on a 0.3 s loop
+  score pip      new pip pops 1.4 -> 1.0 in 0.12 s Back/Out and flares mint
+  tell line      new line slides in from -12 px and fades in 0.18 s; older
+                 lines drop to 0.6 and 0.35 alpha, newest always brightest
+  toast          rise 8 px and fade in 0.2 s, hold 2.2 s, fade out 0.3 s
+  end card       scrim fades 0.2 s, card pops 0.85 -> 1.0 in 0.3 s Back/Out,
+                 score counts up over 0.5 s
+  chair launch   camera shake for 0.35 s, amplitude 0.5 studs decaying, plus a
+                 single 0.06 s white flash frame at 0.3 transparency
+  idle           seated camera sways 0.12 studs on a 4 s sine so the frame
+                 never looks frozen
+
+SOUND - one click asset (rbxasset://sounds/clickfast.wav) pitched per event,
+  never more than three at once, volume 0.18-0.45: step button 1.25 up / 0.85
+  down, card tap 1.0, send lie 1.35, correct 1.6, wrong 0.55, tell received
+  1.35 at 0.18, pip 1.5, end 1.2. Silence is allowed on the reveal itself - one
+  second of nothing before the stamp is worth more than another beep.
+
 STUDIO (World) - bright television studio, floor top at y=100
   floor 160 x 130 dark navy, red carpet 26 wide down the middle
   back wall at z=-44: 8 x 2 neon panels, alternating gold and cyan
@@ -124,6 +177,9 @@ CLIENT
   big value, four step buttons, SEND) | reader view (tell feed of 3 lines, then
   two 310 x 196 cards) | reveal bar | timer bar under the question | end card.
   Scriptable seat camera while seated, Custom in the lobby, restored on End.
+  Every screen in the list above must carry the LOOK & FEEL treatment and fire
+  the matching entry from the ANIMATION CATALOG. A screen without its motion,
+  its stroke and its gradient is a bug, not a preference.
 
 VERIFY BEFORE YOU REPORT
   Write tools/mock.lua: stub Instance/Enum/Vector3/CFrame/UDim2/Color3/task/
@@ -138,7 +194,8 @@ VERIFY BEFORE YOU REPORT
   Also parse all three files with a Lua parser; a syntax error fails the test.
 
 DO NOT
-  Add features I did not ask for. Add configuration modules. Rename anything
+  Ship a flat-coloured screen, a Roblox default font, or an animation longer
+  than listed. Add features I did not ask for. Add configuration modules. Rename anything
   above. Use CollectionService, ViewportFrames, TextChatService, GUI animations
   longer than 0.4 s, or any service not listed. Print anything except one line
   per script at startup.
